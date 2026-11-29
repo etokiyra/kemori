@@ -317,11 +317,11 @@ describes the current state.
 - **Built-in depth varies.** Several languages have built-in highlighting,
   symbols and completion but thin or no built-in diagnostics; their quality
   comes from the language server where one is installed.
-- **Formatter provisioning is partial.** Ruff and SQLFluff are pinned and
-  provisioned for Python and SQL; Black remains a discovered fallback. Lua,
-  Swift, Java, Ruby, Kotlin and C# still format only through an installed
-  `stylua`, `swift-format`, `google-java-format`, `rubocop`, `ktlint`,
-  `php-cs-fixer` or `csharpier`.
+- **Formatter provisioning is partial.** Ruff, SQLFluff, Stylua, RuboCop,
+  PHP-CS-Fixer and google-java-format are pinned and provisioned, and Black is a
+  discovered Python fallback; Swift's `swift-format` ships with the managed
+  Swift toolchain. Kotlin (`ktlint`) and C# (`csharpier`) still format only
+  through an installed executable.
 - **Most servers are not live-verified beyond Linux glibc x86_64.** Only `gopls`,
   `clangd`, `asm-lsp`, `PLS`, `sqls`, Dart, ElixirLS, Lua, Kotlin, HTML and CSS
   have had a live handshake, and only on Linux glibc. Every server on Linux musl

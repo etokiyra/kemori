@@ -64,6 +64,18 @@ impl Tool {
             Tool::Sqlfluff => {
                 "Kemori installs the pinned `sqlfluff` formatter into an isolated Python environment"
             }
+            Tool::Stylua => {
+                "Kemori installs the pinned `stylua` with cargo, bootstrapping Rust if needed"
+            }
+            Tool::Rubocop => {
+                "Kemori installs the pinned `rubocop` gem into an isolated gem home (needs Ruby)"
+            }
+            Tool::PhpCsFixer => {
+                "Kemori downloads the official PHP-CS-Fixer phar (needs a PHP runtime)"
+            }
+            Tool::GoogleJavaFormat => {
+                "Kemori downloads the native google-java-format release for this platform"
+            }
         }
     }
 }

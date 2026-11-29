@@ -48,12 +48,12 @@ Built-in provider capabilities, verified from each provider's `capabilities()`:
 | **C++** | highlight, diagnostics, symbols, completion, hover, navigation, format | `clangd` | `clang-format` (LLVM) for formatting only | glibc Linux, macOS — **not musl** | Complete (prerequisite) |
 | **Java** | highlight, diagnostics, symbols, completion, hover, navigation | `jdtls` (rename, code actions, LSP format) | `python3` (jdtls launcher) | Linux, macOS | Complete (prerequisite) |
 | **C#** | highlight, diagnostics, symbols, completion, hover, navigation | `OmniSharp` (rename, code actions, LSP format) | none (managed .NET SDK) | Linux, macOS | Complete |
-| **PHP** | highlight, diagnostics, symbols, completion, hover, navigation | `phpactor` (rename, code actions) | `php` | wherever `php` runs | Complete (prerequisite) |
+| **PHP** | highlight, diagnostics, symbols, completion, hover, navigation, format | `phpactor` (rename, code actions) | `php` (Kemori provisions `php-cs-fixer`) | wherever `php` runs | Complete (prerequisite) |
 | **Kotlin** | highlight, diagnostics, symbols, completion, hover, navigation | `kotlin-language-server` (rename, code actions, LSP format) | none (managed JDK 21) | Linux, macOS | Complete |
 | **HTML** | highlight, diagnostics, symbols, completion, hover, format | `vscode-html-language-server` (navigation, rename) | none (managed Node.js) | Linux, macOS | Complete |
 | **CSS** | highlight, diagnostics, symbols, completion, hover, format | `vscode-css-language-server` (navigation, rename) | none (managed Node.js) | Linux, macOS | Complete |
 | **Lua** | highlight, diagnostics, symbols, completion, hover, navigation | `lua-language-server` (rename, code actions, LSP format) | none | Linux, macOS | Complete |
-| **Ruby** | highlight, diagnostics, symbols, completion, hover, navigation | `solargraph` (rename, code actions) | `ruby` + `gem` | wherever Ruby runs | Complete (prerequisite) |
+| **Ruby** | highlight, diagnostics, symbols, completion, hover, navigation, format | `solargraph` (rename, code actions) | `ruby` + `gem` (Kemori provisions `rubocop`) | wherever Ruby runs | Complete (prerequisite) |
 | **SQL** | highlight, diagnostics, symbols, completion, hover, navigation, format | `sqls` (rename) | none (managed Go; Kemori provisions `sqlfluff` with `python3`) | Linux glibc/musl, macOS x86_64/arm64 | Complete |
 | **Assembly** | highlight, symbols, completion, hover, navigation | `asm-lsp` | none (prebuilt) or `cargo`/`rustup` | Linux x86_64 (glibc), macOS x86_64/arm64; `cargo` elsewhere | Platform-limited |
 | **Perl** | highlight, diagnostics, symbols, completion, hover, navigation, format | `PLS` (fallback `Perl::LanguageServer`) | `perl` | wherever `perl` runs | Complete (prerequisite) |

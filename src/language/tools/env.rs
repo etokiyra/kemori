@@ -85,9 +85,9 @@ pub fn launch_env(tool: Tool) -> Vec<(String, String)> {
                 ));
             }
         }
-        // `solargraph` is installed into a Kemori-private gem home; its launcher
-        // needs that home and its bin directory on the environment.
-        Tool::RubyLs | Tool::Rdbg => {
+        // `solargraph` and RuboCop are installed into a Kemori-private gem
+        // home; they need that home and its bin directory on the environment.
+        Tool::RubyLs | Tool::Rdbg | Tool::Rubocop => {
             if let Some(gems) = gem_home() {
                 let gems = gems.to_string_lossy().into_owned();
                 env.push(("GEM_HOME".to_string(), gems.clone()));

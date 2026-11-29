@@ -312,9 +312,9 @@ pub fn rubocop(path: &Path, text: &str) -> FormatOutcome {
         &["--autocorrect-all", "--stderr", "--stdin", &filename],
         text,
         "rubocop",
-        "install it with `gem install rubocop`",
+        "install it from Language Setup… (or `gem install rubocop`)",
         root,
-        &[],
+        &crate::language::tools::launch_env(crate::language::tools::Tool::Rubocop),
     )
 }
 

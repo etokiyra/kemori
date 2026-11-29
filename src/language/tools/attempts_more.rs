@@ -569,3 +569,65 @@ fn java_debug_attempts() -> Vec<InstallAttempt> {
         }],
     )]
 }
+
+/// Install the official PHP-CS-Fixer phar into Kemori's bin directory.
+///
+/// The phar is a single verified file with a `#!/usr/bin/env php` shebang; only
+/// a PHP runtime is required, not Composer or a project install.
+fn php_cs_fixer_attempts() -> Vec<InstallAttempt> {
+    let Some(tools) = tools_dir() else {
+        return Vec::new();
+    };
+    let dest = tools.join("bin/php-cs-fixer");
+    vec![InstallAttempt::managed(
+        "the official PHP-CS-Fixer phar",
+        vec![
+            InstallStep::GithubRelease {
+                repo: "PHP-CS-Fixer/PHP-CS-Fixer".to_string(),
+                tag: format!("v{PHP_CS_FIXER_VERSION}"),
+                asset: "php-cs-fixer.phar".to_string(),
+                dest: dest.clone(),
+            },
+            InstallStep::MakeExecutable { path: dest },
+        ],
+    )]
+}
+
+/// The native google-java-format asset for this platform, if one exists.
+///
+/// Google publishes GraalVM native binaries; prebuilt Linux bundles are
+/// glibc-only, so musl falls back to a system install.
+fn google_java_format_asset() -> Option<&'static str> {
+    if libc_is_musl() {
+        return None;
+    }
+    Some(match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => "google-java-format_linux-x86-64",
+        ("linux", "aarch64") => "google-java-format_linux-arm64",
+        ("macos", "aarch64") => "google-java-format_darwin-arm64",
+        _ => return None,
+    })
+}
+
+/// Install the native google-java-format binary descriptor.
+fn google_java_format_attempts() -> Vec<InstallAttempt> {
+    let Some(asset) = google_java_format_asset() else {
+        return Vec::new();
+    };
+    let Some(tools) = tools_dir() else {
+        return Vec::new();
+    };
+    let dest = tools.join("bin/google-java-format");
+    vec![InstallAttempt::managed(
+        "the native google-java-format release",
+        vec![
+            InstallStep::GithubRelease {
+                repo: "google/google-java-format".to_string(),
+                tag: format!("v{GOOGLE_JAVA_FORMAT_VERSION}"),
+                asset: asset.to_string(),
+                dest: dest.clone(),
+            },
+            InstallStep::MakeExecutable { path: dest },
+        ],
+    )]
+}

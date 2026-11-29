@@ -499,11 +499,11 @@ fn phpactor_attempts() -> Vec<InstallAttempt> {
     )]
 }
 
-/// Install `solargraph` into a Kemori-private gem home.
+/// Install a pinned gem into a Kemori-private gem home.
 ///
 /// A system Ruby is still required; Kemori only isolates the gems so the user's
 /// global gem environment is untouched.
-fn ruby_attempts() -> Vec<InstallAttempt> {
+fn gem_attempts(name: &str, version: &str) -> Vec<InstallAttempt> {
     if locate("gem").is_none() {
         return Vec::new();
     }
@@ -523,11 +523,16 @@ fn ruby_attempts() -> Vec<InstallAttempt> {
                 "--bindir".to_string(),
                 bindir.to_string_lossy().into_owned(),
                 "--version".to_string(),
-                SOLARGRAPH_VERSION.to_string(),
-                "solargraph".to_string(),
+                version.to_string(),
+                name.to_string(),
             ],
         ),
     )]
+}
+
+/// Install `solargraph` into a Kemori-private gem home.
+fn ruby_attempts() -> Vec<InstallAttempt> {
+    gem_attempts("solargraph", SOLARGRAPH_VERSION)
 }
 
 /// Strategies for installing the Python language server, from most isolated to

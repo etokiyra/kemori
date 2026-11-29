@@ -11,6 +11,12 @@ Historical entries below retain the old name; 3.0.0 is the rename release.
 ## [Unreleased]
 
 ### Added
+- **More formatters are provisioned.** **Format Document** installs the pinned
+  `stylua` (Lua, via cargo), `rubocop` (Ruby, into Kemori's isolated gem home),
+  the verified `php-cs-fixer` phar and the native `google-java-format` release.
+  Together with `ruff` and `sqlfluff`, Python, SQL, Lua, Ruby, PHP and Java now
+  get their formatter without a manual install; Swift's `swift-format` ships
+  with the toolchain Kemori already manages.
 - **Python and SQL formatters are provisioned.** **Format Document** now
   installs the pinned `ruff==0.17.6` and `sqlfluff==4.5.0` through pipx, uv,
   Kemori's isolated virtualenv or a `--user` install, so Python and SQL format

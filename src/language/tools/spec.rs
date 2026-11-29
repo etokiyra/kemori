@@ -153,6 +153,14 @@ const PYTHON_LSP_SPEC: &str = "python-lsp-server==1.15.0";
 const RUFF_SPEC: &str = "ruff==0.17.6";
 const SQLFLUFF_SPEC: &str = "sqlfluff==4.5.0";
 
+/// The remaining provisioned formatters: Stylua and RuboCop install through
+/// their package managers; PHP-CS-Fixer and google-java-format are verified
+/// single-file releases.
+const STYLUA_VERSION: &str = "2.6.0";
+const RUBOCOP_VERSION: &str = "1.93.0";
+const PHP_CS_FIXER_VERSION: &str = "3.95.32";
+const GOOGLE_JAVA_FORMAT_VERSION: &str = "2.0.0";
+
 /// The `debugpy` release Kemori provisions as Python's debug adapter.
 ///
 /// Pinned exactly like the language server; `pipx`/`uv`/pip install it into an

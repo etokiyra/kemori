@@ -302,6 +302,10 @@ fn formatters_map_to_languages_and_install_safely() {
         (LanguageId::Nix, Tool::Nixfmt),
         (LanguageId::Python, Tool::Ruff),
         (LanguageId::Sql, Tool::Sqlfluff),
+        (LanguageId::Lua, Tool::Stylua),
+        (LanguageId::Ruby, Tool::Rubocop),
+        (LanguageId::Php, Tool::PhpCsFixer),
+        (LanguageId::Java, Tool::GoogleJavaFormat),
     ] {
         assert_eq!(
             Tool::for_language(language, ToolPurpose::Formatter),
@@ -320,6 +324,26 @@ fn formatters_map_to_languages_and_install_safely() {
     assert_eq!(
         Tool::Sqlfluff.install_command(),
         Some(("pipx", &["install", SQLFLUFF_SPEC][..]))
+    );
+    assert_eq!(
+        Tool::Stylua.install_command(),
+        Some((
+            "cargo",
+            &["install", "stylua", "--version", STYLUA_VERSION][..]
+        ))
+    );
+    assert_eq!(
+        Tool::Rubocop.install_command(),
+        Some((
+            "gem",
+            &[
+                "install",
+                "--no-document",
+                "--version",
+                RUBOCOP_VERSION,
+                "rubocop"
+            ][..]
+        ))
     );
     // `shfmt` is installed by Kemori's managed Go plan, not a package-manager
     // command.
