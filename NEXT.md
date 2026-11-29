@@ -214,8 +214,8 @@
   diagnostics and workspace trust are all implemented, and Phase 0's
   oversized-file splits are complete.
 
-> Next action: provision the formatter executables (Phase 2's remaining
-> formatter gap) and add a dedicated variable tree.
+> Next action: provision the remaining formatter executables (Lua, Ruby,
+> Kotlin, Java, PHP and C#) and add a dedicated variable tree.
 
 
 - **Released 3.1.0.** crates.io, docs.rs and the GitHub `v3.1.0` release carry
@@ -641,8 +641,9 @@ landed. Remaining: formatter provisioning and a dedicated variable tree.
       Lua, SQL, Java and C# where the server does not already format.
       *Shipped through installed tools: Python (ruff/black), Lua (stylua), Swift
       (swift-format), Java (google-java-format), Ruby (RuboCop), Kotlin (ktlint),
-      SQL (SQLFluff), PHP (PHP-CS-Fixer) and C# (CSharpier). Provisioning these
-      formatters remains a separate improvement.*
+      SQL (SQLFluff), PHP (PHP-CS-Fixer) and C# (CSharpier). Ruff and SQLFluff
+      are now provisioned with pinned versions; the remaining formatter
+      executables are still discovery-only.*
 - [x] **Real DAP debugger.** Sessions, breakpoints (conditional/log), stack,
       scopes, variables, watch, stepping, output, attach/launch.
       *Shipped: sessions, conditional and log breakpoints, stack, scopes,
@@ -738,7 +739,7 @@ so "Complete" means the development loop works.
 
 ## 5. Suggested next commits
 
-1. `feat(language): provision the pinned formatters Kemori already discovers`
+1. `feat(language): provision the remaining formatter executables`
 2. `feat(debug): add a dedicated variable tree with expandable scopes`
 3. `feat(language): add Zig, Dockerfile and Terraform to the full contract`
 4. `feat(workspace): persist multi-root workspaces and unify search/problems`
@@ -855,7 +856,7 @@ Keep this table current so the next session knows where to resume.
 | 1. Workspace trust | done | unreleased | Per-root `trust.json`; tasks, debug preview and terminal gated |
 | 2. LSP depth | done | unreleased | All feature requests, lifecycle (folders/progress/cancel/save/watched files) and completion depth shipped |
 | 2. Editor depth | done | unreleased | Snippets with tab stops, persistent undo, format on save, column selection, search in selection, replace preview, large-file mode, read-only toggle, trim/newline/line-ending commands |
-| 2. Formatter gaps | partial | v3.2.0 | All listed languages wired through installed tools; Kemori does not provision the formatters yet |
+| 2. Formatter gaps | partial | unreleased | All listed languages wired through installed tools; Ruff and SQLFluff are provisioned, the rest are discovery-only |
 | 2. Real DAP debugger | partial | v3.2.0 | Sessions, conditional/log breakpoints, watch, stack/scopes/variables, stepping, launch/stop; a dedicated variable tree remains |
 | 2. Debug-adapter provisioning | done | unreleased | `DebugAdapter` purpose; pinned `debugpy`, `dlv`, `js-debug`, `netcoredbg`, `java-debug`, Ruby `debug`, `php-debug`; Dart SDK adapter; lldb-dap discovery for native/Swift |
 | 2. DAP attach | done | unreleased | Prompt + attach plans for Python/Go/JS/TS/C#/PHP/Dart; Java through JDT LS and Ruby through rdbg's open port; native/Swift attach remains |

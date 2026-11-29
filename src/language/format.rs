@@ -41,6 +41,11 @@ pub fn is_available(tool: &str) -> bool {
     crate::language::tools::locate(tool).is_some()
 }
 
+/// Whether Python has a usable formatter: Ruff (preferred) or Black.
+pub fn python_available() -> bool {
+    is_available("ruff") || is_available("black")
+}
+
 /// Format Python with `ruff format`, falling back to `black`.
 ///
 /// Both read a snapshot from stdin, so unsaved edits are formatted. Ruff is

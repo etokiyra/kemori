@@ -155,7 +155,10 @@ impl App {
         };
         // Prefer the probed registry; fall back to a PATH check before it lands.
         let available = match &self.tools {
-            Some(tools) => tools.available(tool),
+            Some(tools) => {
+                tools.available(tool)
+                    || (language == LanguageId::Python && format::python_available())
+            }
             None => format::is_available(tool.program()),
         };
         if available {

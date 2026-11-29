@@ -28,9 +28,11 @@ fn main() {
         Some("gofmt") => kemori::language::tools::Tool::Gofmt,
         Some("phpactor") => kemori::language::tools::Tool::Phpactor,
         Some("ruby") => kemori::language::tools::Tool::RubyLs,
+        Some("ruff") => kemori::language::tools::Tool::Ruff,
+        Some("sqlfluff") => kemori::language::tools::Tool::Sqlfluff,
         other => {
             eprintln!(
-                "usage: install_check <omnisharp|jdtls|html|css|lua|kotlin|sql|asm|dart|elixir|swift|perl|pls|gopls|shfmt|clangd|phpactor|ruby> (got {other:?})"
+                "usage: install_check <omnisharp|jdtls|html|css|lua|kotlin|sql|asm|dart|elixir|swift|perl|pls|gopls|shfmt|clangd|phpactor|ruby|ruff|sqlfluff> (got {other:?})"
             );
             std::process::exit(2);
         }

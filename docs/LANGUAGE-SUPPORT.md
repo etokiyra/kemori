@@ -40,7 +40,7 @@ Built-in provider capabilities, verified from each provider's `capabilities()`:
 | --- | --- | --- | --- | --- | --- |
 | **Rust** | highlight, diagnostics, symbols, completion, hover, navigation, format | `rust-analyzer` (rename, code actions) | none (Kemori bootstraps `rustup`) | Linux glibc/musl, macOS x86_64/arm64 | Complete |
 | **Go** | highlight, diagnostics, symbols, completion, hover, navigation, format | `gopls` (rename, code actions) | none (managed Go) | Linux glibc/musl, macOS x86_64/arm64 | Complete |
-| **Python** | highlight, diagnostics, symbols, completion, hover, navigation | `pylsp` (rename, code actions) | `python3` | wherever `python3` runs | Complete (prerequisite) |
+| **Python** | highlight, diagnostics, symbols, completion, hover, navigation, format | `pylsp` (rename, code actions) | `python3` (Kemori provisions `ruff`) | wherever `python3` runs | Complete (prerequisite) |
 | **Shell** | highlight, symbols, completion, hover, navigation, format | `bash-language-server` | none (managed Node.js) | Linux, macOS | Complete |
 | **TypeScript** | highlight, diagnostics, symbols, completion, hover, navigation, format | `typescript-language-server` | none (managed Node.js) | Linux, macOS | Complete |
 | **JavaScript** | highlight, diagnostics, symbols, completion, hover, navigation, format | `typescript-language-server` | none (managed Node.js) | Linux, macOS | Complete |
@@ -54,7 +54,7 @@ Built-in provider capabilities, verified from each provider's `capabilities()`:
 | **CSS** | highlight, diagnostics, symbols, completion, hover, format | `vscode-css-language-server` (navigation, rename) | none (managed Node.js) | Linux, macOS | Complete |
 | **Lua** | highlight, diagnostics, symbols, completion, hover, navigation | `lua-language-server` (rename, code actions, LSP format) | none | Linux, macOS | Complete |
 | **Ruby** | highlight, diagnostics, symbols, completion, hover, navigation | `solargraph` (rename, code actions) | `ruby` + `gem` | wherever Ruby runs | Complete (prerequisite) |
-| **SQL** | highlight, diagnostics, symbols, completion, hover, navigation | `sqls` (rename) | none (managed Go) | Linux glibc/musl, macOS x86_64/arm64 | Complete |
+| **SQL** | highlight, diagnostics, symbols, completion, hover, navigation, format | `sqls` (rename) | none (managed Go; Kemori provisions `sqlfluff` with `python3`) | Linux glibc/musl, macOS x86_64/arm64 | Complete |
 | **Assembly** | highlight, symbols, completion, hover, navigation | `asm-lsp` | none (prebuilt) or `cargo`/`rustup` | Linux x86_64 (glibc), macOS x86_64/arm64; `cargo` elsewhere | Platform-limited |
 | **Perl** | highlight, diagnostics, symbols, completion, hover, navigation, format | `PLS` (fallback `Perl::LanguageServer`) | `perl` | wherever `perl` runs | Complete (prerequisite) |
 | **Dart** | highlight, diagnostics, symbols, completion, hover, navigation, format | `dart language-server` | none (managed Dart SDK) | Linux, macOS | Complete |

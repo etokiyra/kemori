@@ -61,6 +61,8 @@ pub enum Tool {
     Shfmt,
     PerlTidy,
     Nixfmt,
+    Ruff,
+    Sqlfluff,
 }
 
 /// What a tool is for.
@@ -114,6 +116,8 @@ impl Tool {
         Tool::Shfmt,
         Tool::PerlTidy,
         Tool::Nixfmt,
+        Tool::Ruff,
+        Tool::Sqlfluff,
     ];
 
     pub fn program(self) -> &'static str {
@@ -158,6 +162,8 @@ impl Tool {
             Tool::Shfmt => "shfmt",
             Tool::PerlTidy => "perltidy",
             Tool::Nixfmt => "nixfmt",
+            Tool::Ruff => "ruff",
+            Tool::Sqlfluff => "sqlfluff",
         }
     }
 
@@ -215,6 +221,8 @@ impl Tool {
             Tool::Shfmt => "shfmt",
             Tool::PerlTidy => "perltidy",
             Tool::Nixfmt => "nixfmt",
+            Tool::Ruff => "ruff",
+            Tool::Sqlfluff => "sqlfluff",
         }
     }
 
@@ -253,6 +261,8 @@ impl Tool {
             Tool::ClangFormat => LanguageId::C,
             Tool::Shfmt => LanguageId::Shell,
             Tool::PerlTidy => LanguageId::Perl,
+            Tool::Ruff => LanguageId::Python,
+            Tool::Sqlfluff => LanguageId::Sql,
         }
     }
 
@@ -318,7 +328,9 @@ impl Tool {
             | Tool::ClangFormat
             | Tool::Shfmt
             | Tool::PerlTidy
-            | Tool::Nixfmt => ToolPurpose::Formatter,
+            | Tool::Nixfmt
+            | Tool::Ruff
+            | Tool::Sqlfluff => ToolPurpose::Formatter,
         }
     }
 
@@ -351,7 +363,9 @@ impl Tool {
             | Tool::ClangFormat
             | Tool::Shfmt
             | Tool::PerlTidy
-            | Tool::Nixfmt => &["--version"],
+            | Tool::Nixfmt
+            | Tool::Ruff
+            | Tool::Sqlfluff => &["--version"],
             Tool::Gopls => &["version"],
             Tool::Dlv => &["version"],
             Tool::Netcoredbg => &["--version"],
@@ -589,6 +603,8 @@ impl Tool {
             }
             Tool::Gofmt => None,
             Tool::Prettier => Some(("npm", &["install", "-g", PRETTIER_SPEC])),
+            Tool::Ruff => Some(("pipx", &["install", RUFF_SPEC])),
+            Tool::Sqlfluff => Some(("pipx", &["install", SQLFLUFF_SPEC])),
             Tool::Shfmt => None,
             // `clang-format`, `perltidy` and `nixfmt` ship with their language
             // toolchains or distributions.
@@ -645,6 +661,9 @@ impl Tool {
             // Formatters.
             Tool::Prettier => &[],
             Tool::ClangFormat | Tool::PerlTidy => &[],
+            // Ruff and SQLFluff install into Kemori's isolated Python
+            // environment, but still need an interpreter.
+            Tool::Ruff | Tool::Sqlfluff => &["python3"],
         }
     }
 
@@ -720,6 +739,8 @@ impl Tool {
             // `gofmt` ships with Go, so Kemori provisions the toolchain.
             Tool::Gofmt => go_toolchain_attempts(),
             Tool::Prettier => npm_attempts(&[PRETTIER_SPEC]),
+            Tool::Ruff => python_package_attempts(RUFF_SPEC),
+            Tool::Sqlfluff => python_package_attempts(SQLFLUFF_SPEC),
             Tool::Shfmt => go_attempts(&[SHFMT_SPEC]),
             // `nil` has no prebuilt assets; a pinned nixpkgs revision is the
             // only exact, integrity-checked source.

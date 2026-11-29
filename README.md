@@ -252,7 +252,7 @@ status — is [docs/LANGUAGE-SUPPORT.md](docs/LANGUAGE-SUPPORT.md).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Rust | built-in | `rustfmt` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `rust-analyzer` | `rustup`, bootstrapped if missing |
 | Go | built-in | `gofmt` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `gopls` | `go install` via managed Go |
-| Python | built-in | — | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `pylsp` | managed virtualenv (needs `python3`) |
+| Python | built-in | `ruff` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `pylsp` | managed virtualenv + provisioned `ruff` (needs `python3`) |
 | TypeScript | built-in | `prettier` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `typescript-language-server` | managed Node.js |
 | JavaScript | built-in | `prettier` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `typescript-language-server` | managed Node.js |
 | C | built-in | `clang-format` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `clangd` | self-contained bundle (glibc/macOS); `clang-format` needs LLVM |
@@ -265,7 +265,7 @@ status — is [docs/LANGUAGE-SUPPORT.md](docs/LANGUAGE-SUPPORT.md).
 | CSS | built-in | `prettier` | built-in + LSP | built-in (selectors) | built-in | built-in | LSP | LSP | `vscode-css-language-server` | managed Node.js |
 | Lua | built-in | LSP | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `lua-language-server` | self-contained archive |
 | Ruby | built-in | — | built-in | built-in | built-in | built-in | built-in | LSP | `solargraph` | isolated gem home (needs Ruby) |
-| SQL | built-in | — | built-in | built-in | built-in | built-in | built-in | LSP | `sqls` | `go install` via managed Go |
+| SQL | built-in | `sqlfluff` | built-in | built-in | built-in | built-in | built-in | LSP | `sqls` | `go install` via managed Go + provisioned `sqlfluff` |
 | Perl | built-in | `perltidy` | built-in | built-in | built-in | built-in | built-in | LSP | `PLS` (fallback `Perl::LanguageServer`) | checksum-verified `cpanm` + `local::lib` (needs Perl) |
 | Dart | built-in | `dart format` | built-in | built-in | built-in | built-in | built-in | LSP | `dart language-server` | managed Dart SDK |
 | Elixir | built-in | `mix format` | built-in | built-in | built-in | built-in | built-in | LSP | `ElixirLS` | managed Erlang/OTP + Elixir + ElixirLS (Linux only) |

@@ -58,6 +58,12 @@ impl Tool {
             Tool::Nixfmt => {
                 "Kemori installs nixfmt from a pinned nixpkgs revision with `nix profile`"
             }
+            Tool::Ruff => {
+                "Kemori installs the pinned `ruff` formatter into an isolated Python environment"
+            }
+            Tool::Sqlfluff => {
+                "Kemori installs the pinned `sqlfluff` formatter into an isolated Python environment"
+            }
         }
     }
 }

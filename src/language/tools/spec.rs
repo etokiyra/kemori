@@ -147,6 +147,12 @@ const VSCODE_LANGSERVERS_SPEC: &str = "vscode-langservers-extracted@4.10.0";
 const PRETTIER_SPEC: &str = "prettier@3.9.9";
 const PYTHON_LSP_SPEC: &str = "python-lsp-server==1.15.0";
 
+/// The pinned Python formatters Kemori provisions. Ruff replaces Black for
+/// Python and SQLFluff formats SQL; both install into the same isolated Python
+/// environments as the language server.
+const RUFF_SPEC: &str = "ruff==0.17.6";
+const SQLFLUFF_SPEC: &str = "sqlfluff==4.5.0";
+
 /// The `debugpy` release Kemori provisions as Python's debug adapter.
 ///
 /// Pinned exactly like the language server; `pipx`/`uv`/pip install it into an

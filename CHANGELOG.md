@@ -11,6 +11,10 @@ Historical entries below retain the old name; 3.0.0 is the rename release.
 ## [Unreleased]
 
 ### Added
+- **Python and SQL formatters are provisioned.** **Format Document** now
+  installs the pinned `ruff==0.17.6` and `sqlfluff==4.5.0` through pipx, uv,
+  Kemori's isolated virtualenv or a `--user` install, so Python and SQL format
+  without a manual setup. Black remains a discovered fallback for Python.
 - **Java and Ruby debug attach.** **Attach to Debugger…** now starts a debug
   session on the running Java language server for a Java file, connects to the
   java-debug adapter it returns, and sends `attach` with the JDWP `host:port`; a
