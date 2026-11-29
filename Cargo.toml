@@ -8,7 +8,6 @@ authors = ["Kiyra <kiyrai@proton.me>"]
 description = "Kemori: a zero-configuration, terminal-native IDE"
 license = "MPL-2.0"
 repository = "https://github.com/etokiyra/kemori"
-homepage = "https://github.com/etokiyra/kemori"
 documentation = "https://docs.rs/kemori"
 readme = "README.md"
 keywords = ["ide", "tui", "editor", "lsp", "terminal"]
