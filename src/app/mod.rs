@@ -14,6 +14,7 @@ mod background;
 mod commands;
 mod completion;
 pub mod debug;
+mod debug_launch;
 mod diagnostics;
 mod editor;
 mod files;

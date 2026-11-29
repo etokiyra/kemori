@@ -258,10 +258,11 @@ Real, but deferred; none of them is required for the core promise.
   session, but does not present several roots at once.
 - **Interactive diff/merge** for conflicting files.
 - **Remote development over SSH.**
-- **Debugger depth.** A real DAP client ships today (sessions, breakpoints,
-  stack, scopes, variables, stepping). Conditional/log breakpoints, watch
-  expressions, attach targets, a variable tree and provisioned adapters are
-  deferred (see [docs/LIMITATIONS.md](docs/LIMITATIONS.md#debugging)).
+- **Debugger depth.** A real DAP client ships today (sessions, conditional and
+  log breakpoints, stack, scopes, variables, watches, stepping and attach for
+  every provisioned adapter except native/Swift). A dedicated variable tree and
+  native/Swift attach are deferred (see
+  [docs/LIMITATIONS.md](docs/LIMITATIONS.md#debugging)).
 - **Highlighting engine comparison.** Measure the hand-written tokenizers
   against tree-sitter and record a recommendation in
   [docs/DECISIONS.md](docs/DECISIONS.md); do not migrate without an explicit OK.

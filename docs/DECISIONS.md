@@ -331,10 +331,19 @@ this file, and add or change a test.
   `logMessage`, and the gutter draws a diamond for either. Toggling the
   breakpoint off clears its extras, and changing breakpoints while a session is
   live resends them.
+- **The launch request is sent as soon as `initialize` succeeds.** The protocol
+  allows `launch`/`attach` after the initialize response but before the
+  `initialized` event, and some adapters (java-debug) send that event only while
+  the launch is in flight. Waiting for `initialized` before launching would
+  deadlock; breakpoints and `configurationDone` still follow `initialized`, as
+  the protocol requires.
 - **Attaching reuses the launch adapter but sends `attach`.** The prompt accepts
   a process id or `host:port`; a per-adapter argument builder maps it to
-  `processId`, `connect`, `address`/`port`, `vmServiceUri` or the Go remote mode.
-  Java's JDT-hosted attach and Ruby's rdbg attach are refused with a precise
+  `processId`, `connect`, `address`/`port`, `vmServiceUri`, the Go remote mode,
+  Java's `hostName`/`port` or rdbg's `localfs`. Java attach asks the running JDT
+  LS for a debug session and connects to its returned port; Ruby attaches
+  straight to the DAP port `rdbg --open` exposes, so neither owns an adapter
+  process. A target the adapter cannot express is refused with a precise
   message instead of a broken session.
 - **Java debugging is hosted by JDT LS.** `java-debug` is not a standalone DAP
   binary: it is an Eclipse extension jar. Kemori therefore pins and installs

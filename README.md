@@ -404,7 +404,11 @@ The editor is the heart of Kemori, and it is built for real projects.
   `KEMORI_DEBUG_ADAPTER`.
 - **Attach to a running debuggee** with **Debug: Attach to Debugger…**: enter a
   process id or `host:port` and Kemori uses the active language's adapter attach
-  request. Java and Ruby attach are explicitly not wired yet.
+  request. For Java, start the JVM with
+  `-agentlib:jdwp=transport=dt_socket,server=y,address=<port>` and attach to
+  that port through the running Java language server. For Ruby, start the
+  program with `rdbg --open --port <port>` and attach to that port. Native and
+  Swift attach are not wired yet.
 - **Run Task…** runs one of the project's own commands — `cargo build`/`test`,
   `go build`/`test`, `make`, `python3 -m pytest`, `mix test` or any declared
   `npm` script — detected from the project's markers with no configuration.

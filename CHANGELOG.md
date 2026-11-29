@@ -11,6 +11,13 @@ Historical entries below retain the old name; 3.0.0 is the rename release.
 ## [Unreleased]
 
 ### Added
+- **Java and Ruby debug attach.** **Attach to Debugger…** now starts a debug
+  session on the running Java language server for a Java file, connects to the
+  java-debug adapter it returns, and sends `attach` with the JDWP `host:port`; a
+  process id is refused with the `-agentlib:jdwp=...` recipe. Ruby connects
+  directly to the DAP port a program opens with `rdbg --open --port <port>`, so
+  there is no adapter process to own or kill. Both flows reuse the existing
+  breakpoint, stack, variable and stepping client.
 - **One-line installer.** `curl -fsSL https://kiyra.lol/kemori/install.sh | sh`
   detects the platform, downloads the matching prebuilt archive, verifies it
   against the published `SHA256SUMS`, and installs `kemori` into a directory

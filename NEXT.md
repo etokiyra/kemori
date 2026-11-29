@@ -1,11 +1,17 @@
 # NEXT — the working plan for turning Kemori into a full IDE
 
-**Status snapshot:** 2026-11-07, version 3.2.1 plus unreleased work.
-**Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (756 library tests, 52 render tests, plus tooling suites with ignored live tests).
+**Status snapshot:** 2026-11-29, version 3.2.1 plus unreleased work.
+**Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (775 library tests, 52 render tests, plus tooling suites with ignored live tests).
 **Release status:** `kemori` 3.2.1 is on crates.io, docs.rs and the GitHub `v3.2.1` release. AUR publication remains blocked because AUR account registration is disabled; the packaging sources are ready to refresh when registration reopens.
 
 ### What this session completed
 
+- **Java and Ruby attach are wired.** Java attaches to an existing JDWP
+  `host:port`: the running JDT LS starts a java-debug session, Kemori connects to
+  its returned port and sends `attach`, and a process id is refused with the
+  required `-agentlib:jdwp` recipe. Ruby connects straight to the DAP port a
+  program opened with `rdbg --open --port <port>` with no adapter process to
+  own. Both reuse the existing breakpoint, stack, variable and stepping client.
 - **The integrated terminal is in the bottom panel.** `Ctrl+Shift+T` starts the
   user's `$SHELL` under a real Unix PTY in the project root. The panel has a
   fourth **Terminal** tab: multiple sessions, `Alt+1…9` switching, live resize,
@@ -208,7 +214,8 @@
   diagnostics and workspace trust are all implemented, and Phase 0's
   oversized-file splits are complete.
 
-> Next action: Java and Ruby attach.
+> Next action: provision the formatter executables (Phase 2's remaining
+> formatter gap) and add a dedicated variable tree.
 
 
 - **Released 3.1.0.** crates.io, docs.rs and the GitHub `v3.1.0` release carry
@@ -594,9 +601,8 @@ jump to errors, replace across the project, all without config.
 ### Phase 2 — Language intelligence depth
 
 **Status:** in progress — editor depth, formatter coverage, the DAP debugger,
-adapter provisioning, attach and the main LSP intelligence features have landed.
-Remaining: Java/Ruby attach, formatter provisioning and a dedicated variable
-tree.
+adapter provisioning and attach, and the main LSP intelligence features have
+landed. Remaining: formatter provisioning and a dedicated variable tree.
 
 **Goal:** the editor and LSP feel like a modern IDE, not a collection of pickers.
 
@@ -640,8 +646,8 @@ tree.
 - [x] **Real DAP debugger.** Sessions, breakpoints (conditional/log), stack,
       scopes, variables, watch, stepping, output, attach/launch.
       *Shipped: sessions, conditional and log breakpoints, stack, scopes,
-      variables, watch expressions, stepping, output, launch and stop. Attach
-      and a dedicated variable tree remain.*
+      variables, watch expressions, stepping, output, launch and stop. A
+      dedicated variable tree remains.*
 - [x] **Zero-config adapters** by language/project: Python `debugpy`, Go `dlv`,
       Rust/C/C++/Swift `lldb-dap`/codelldb, JS/TS `js-debug`, Java
       `java-debug`, C# `netcoredbg`, Ruby `rdbg`, PHP Xdebug, Dart VM service.
@@ -655,7 +661,8 @@ tree.
       for C-family, SwiftPM `.build/debug` executable discovery, and TCP DAP for
       `dlv`/js-debug/rdbg. `lldb-dap` itself is not downloaded because LLVM's
       official bundle is very large. Attach is wired for Python, Go, JS/TS, C#,
-      PHP and Dart; native/Swift, Java and Ruby attach remain.*
+      PHP, Dart, Java (through JDT LS) and Ruby (rdbg's open port); native/Swift
+      attach remains.*
 - [x] Add a `DebugAdapter` tool purpose to the provisioning model.
       *Shipped: `ToolPurpose::DebugAdapter`, `Tool::Debugpy`, pinned install
       attempts, and `available_debug_adapter`.*
@@ -731,13 +738,14 @@ so "Complete" means the development loop works.
 
 ## 5. Suggested next commits
 
-1. `feat(debug): provision pinned DAP adapters and add conditional breakpoints`
-2. `feat(language): close Python/Ruby/PHP/Kotlin/Swift/Lua formatter gaps`
-3. `feat(editor): format on save and large-file mode`
-4. `feat(lsp): inlay hints, document highlights and selection ranges`
+1. `feat(language): provision the pinned formatters Kemori already discovers`
+2. `feat(debug): add a dedicated variable tree with expandable scopes`
+3. `feat(language): add Zig, Dockerfile and Terraform to the full contract`
+4. `feat(workspace): persist multi-root workspaces and unify search/problems`
 
-The real debugger and the file-size split are done; the next debugger depth is
-adapter provisioning and conditional breakpoints.
+The real debugger, adapter provisioning and attach are done; the next debugger
+depth is a variable tree. Provisioning the formatters closes the last Phase 2
+gap before language breadth.
 
 ---
 
@@ -850,7 +858,7 @@ Keep this table current so the next session knows where to resume.
 | 2. Formatter gaps | partial | v3.2.0 | All listed languages wired through installed tools; Kemori does not provision the formatters yet |
 | 2. Real DAP debugger | partial | v3.2.0 | Sessions, conditional/log breakpoints, watch, stack/scopes/variables, stepping, launch/stop; a dedicated variable tree remains |
 | 2. Debug-adapter provisioning | done | unreleased | `DebugAdapter` purpose; pinned `debugpy`, `dlv`, `js-debug`, `netcoredbg`, `java-debug`, Ruby `debug`, `php-debug`; Dart SDK adapter; lldb-dap discovery for native/Swift |
-| 2. DAP attach | partial | v3.2.0 | Prompt + attach plans for Python/Go/JS/TS/C#/PHP/Dart; Java/Ruby attach open |
+| 2. DAP attach | done | unreleased | Prompt + attach plans for Python/Go/JS/TS/C#/PHP/Dart; Java through JDT LS and Ruby through rdbg's open port; native/Swift attach remains |
 | 3. Language expansion | not started | — | — |
 | 4. Git/workspace depth | not started | — | — |
 | 5. Performance/quality | not started | — | — |

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::debug::{DebugEvent, DebugSession, LaunchPlan, StackFrame, Variable};
+use crate::debug::{AttachTarget, DebugEvent, DebugSession, LaunchPlan, StackFrame, Variable};
 
 /// Where the current debug session is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,6 +66,8 @@ pub struct JavaDebugPending {
     pub main_class: Option<String>,
     pub project_name: Option<String>,
     pub class_paths: Vec<String>,
+    /// Set when the pipeline is preparing an attach session instead of a launch.
+    pub attach: Option<AttachTarget>,
 }
 
 /// Debugger state shown in the Debug Console and driven by the debug commands.
@@ -81,7 +83,10 @@ pub struct DebugState {
     pub watches: Vec<Watch>,
     /// Launch data for the jdtls-hosted Java adapter.
     pub java_launch: Option<JavaLaunch>,
-    /// Whether `setBreakpoints`/`launch`/`configurationDone` were sent.
+    /// Whether the `launch`/`attach` request was sent after `initialize`.
+    pub launched: bool,
+    /// Whether breakpoints and `configurationDone` were sent after the
+    /// adapter's `initialized` event.
     pub configured: bool,
     /// Scope names keyed by the request that asked for their variables.
     pub pending_variable_scopes: HashMap<i64, String>,
@@ -123,7 +128,7 @@ impl App {
     }
 
     /// Start an adapter session from an already-built plan.
-    fn start_debug_plan(&mut self, plan: LaunchPlan, path: PathBuf) {
+    pub(super) fn start_debug_plan(&mut self, plan: LaunchPlan, path: PathBuf) {
         self.debug_console(format!(
             "Starting {} for {}",
             plan.label,
@@ -149,6 +154,10 @@ impl App {
                     &plan.env,
                 ),
             },
+            crate::debug::LaunchTransport::TcpConnect => match plan.tcp_address.as_deref() {
+                Some(address) => DebugSession::connect_tcp(address),
+                None => Err("the debug plan has no address to connect to".to_string()),
+            },
         };
         match start {
             Ok(mut session) => {
@@ -160,12 +169,18 @@ impl App {
                 self.debug.session = Some(session);
                 self.debug.plan = Some(plan);
                 self.debug.status = DebugStatus::Starting;
+                self.debug.launched = false;
                 self.debug.configured = false;
                 self.debug.frames.clear();
                 self.debug.variables.clear();
                 self.set_status("Starting the debugger…");
             }
             Err(message) => {
+                let message = if plan.adapter_id == "rdbg" {
+                    format!("{message} — start the program with `rdbg --open --port <port>` first")
+                } else {
+                    message
+                };
                 self.debug_console(format!("Debugger: {message}"));
                 self.set_error(message.clone());
                 self.push_toast(ToastKind::Error, message);
@@ -197,6 +212,16 @@ impl App {
                 return;
             }
         };
+        let label = match (target.pid, target.port) {
+            (Some(pid), _) => format!("Attaching to process {pid}"),
+            (None, port) => format!("Attaching to {}:{port}", target.host),
+        };
+        if language == LanguageId::Java {
+            self.panel.debug.clear();
+            self.debug_console(label);
+            self.start_java_attach(&target, &path);
+            return;
+        }
         let plan = match crate::debug::attach_plan_for(language, &target, &path, &root) {
             Ok(plan) => plan,
             Err(message) => {
@@ -206,10 +231,7 @@ impl App {
             }
         };
         self.panel.debug.clear();
-        self.debug_console(match (target.pid, target.port) {
-            (Some(pid), _) => format!("Attaching to process {pid}"),
-            (None, port) => format!("Attaching to {}:{port}", target.host),
-        });
+        self.debug_console(label);
         self.start_debug_plan(plan, path);
     }
 
@@ -240,9 +262,7 @@ impl App {
     fn handle_debug_event(&mut self, event: DebugEvent) {
         match event {
             DebugEvent::Ready => {
-                if self.debug.status == DebugStatus::Starting {
-                    self.set_status("Debug adapter initialized");
-                }
+                self.debug_launch();
             }
             DebugEvent::Initialized => self.debug_configure(),
             DebugEvent::Stopped {
@@ -454,71 +474,6 @@ impl App {
         }
     }
 
-    /// Send breakpoints, launch and `configurationDone`, once the adapter says it
-    /// is ready.
-    fn debug_configure(&mut self) {
-        if self.debug.configured {
-            return;
-        }
-        let Some(plan) = self.debug.plan.clone() else {
-            return;
-        };
-        self.debug.configured = true;
-        let root = self.workspace.root().to_path_buf();
-        let breakpoints: Vec<(PathBuf, Vec<crate::debug::Breakpoint>)> = self
-            .editor
-            .documents
-            .iter()
-            .filter_map(|doc| {
-                let path = doc.buffer.path.clone()?;
-                (!doc.breakpoints.is_empty()).then(|| {
-                    let points = doc
-                        .breakpoints
-                        .iter()
-                        .map(|line| crate::debug::Breakpoint {
-                            line: *line,
-                            condition: doc.breakpoint_conditions.get(line).cloned(),
-                            log_message: doc.breakpoint_logs.get(line).cloned(),
-                        })
-                        .collect();
-                    (path, points)
-                })
-            })
-            .collect();
-        let java_launch = self.debug.java_launch.clone();
-        let Some(session) = self.debug.session.as_mut() else {
-            return;
-        };
-        for (path, lines) in breakpoints {
-            let _ = session.set_breakpoints(&path, &lines);
-        }
-        let launched = if let Some(target) = &plan.attach {
-            session.attach(crate::debug::attach_arguments(&plan.adapter_id, target))
-        } else if plan.adapter_id == "php" {
-            session.launch_php(&plan.program, &root)
-        } else {
-            match &java_launch {
-                Some(java) if plan.adapter_id == "java" => session.launch_java(
-                    &java.main_class,
-                    &java.project_name,
-                    &java.class_paths,
-                    &java.cwd,
-                ),
-                _ => session.launch(&plan.program, &root, plan.launch_mode),
-            }
-        };
-        if let Err(err) = launched {
-            self.debug_fail(&err);
-            return;
-        }
-        let _ = session.configuration_done();
-        self.debug_console(format!(
-            "Launching {} with {}",
-            display_path(&plan.program),
-            plan.label
-        ));
-    }
-
     pub(super) fn debug_fail(&mut self, message: &str) {
         self.debug.status = DebugStatus::Failed;
         self.debug.session = None;
@@ -597,6 +552,7 @@ impl App {
         self.debug.frames.clear();
         self.debug.variables.clear();
         self.debug.java_launch = None;
+        self.debug.launched = false;
         self.debug.configured = false;
         self.debug_console("Debugger stopped");
         self.set_status("Debugger stopped");

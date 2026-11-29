@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::app::debug::{DebugStatus, JavaDebugPending, JavaDebugStage, JavaLaunch};
-use crate::debug::{DebugSession, LaunchPlan, LaunchTransport};
+use crate::debug::{AttachTarget, DebugSession, LaunchPlan, LaunchTransport};
 use serde_json::json;
 
 impl App {
@@ -34,12 +34,53 @@ impl App {
             main_class: None,
             project_name: None,
             class_paths: Vec::new(),
+            attach: None,
         };
         self.send_java_command(
             "vscode.java.resolveMainClass",
             json!([crate::language::lsp::path_to_uri(path)]),
             pending,
         );
+    }
+
+    /// Attach to a JDWP port through the same JDT-hosted java-debug adapter.
+    ///
+    /// Java's adapter cannot attach by process id: JDWP exposes a socket, so the
+    /// debuggee must already be started with `-agentlib:jdwp=...`.
+    pub(super) fn start_java_attach(&mut self, target: &AttachTarget, path: &Path) {
+        if !target.is_socket() {
+            self.set_error(
+                "Java attach needs a JDWP port — start the JVM with -agentlib:jdwp=transport=dt_socket,server=y,address=<port> and attach to host:port",
+            );
+            return;
+        }
+        let root = self.workspace.root().to_path_buf();
+        let ready = self
+            .lsp
+            .get(&(root, LanguageId::Java))
+            .and_then(|job| job.server.as_ref())
+            .is_some_and(|server| server.is_ready());
+        if !ready {
+            let message =
+                "The Java language server is not ready yet — open a Java file and try again";
+            self.set_error(message);
+            self.push_toast(ToastKind::Error, message.to_string());
+            return;
+        }
+        if self.debug.session.is_some() {
+            self.set_status("A debug session is already running — stop it first");
+            return;
+        }
+        let pending = JavaDebugPending {
+            id: 0,
+            stage: JavaDebugStage::StartSession,
+            path: path.to_path_buf(),
+            main_class: None,
+            project_name: None,
+            class_paths: Vec::new(),
+            attach: Some(target.clone()),
+        };
+        self.send_java_command("vscode.java.startDebugSession", json!([]), pending);
     }
 
     fn send_java_command(
@@ -115,38 +156,48 @@ impl App {
                             self.debug_fail(&err);
                             return;
                         }
-                        let Some(main_class) = pending.main_class.clone() else {
-                            self.set_error("No Java main class resolved");
-                            return;
+                        let attached = pending.attach.clone();
+                        let java_launch = if attached.is_some() {
+                            None
+                        } else {
+                            let Some(main_class) = pending.main_class.clone() else {
+                                self.set_error("No Java main class resolved");
+                                return;
+                            };
+                            Some(JavaLaunch {
+                                main_class,
+                                project_name: pending.project_name.clone().unwrap_or_default(),
+                                class_paths: pending.class_paths,
+                                cwd: self.workspace.root().to_path_buf(),
+                            })
                         };
-                        let project_name = pending.project_name.clone().unwrap_or_default();
                         self.debug_console(format!(
                             "Connected to the Java debug server on {address}"
                         ));
-                        self.debug.java_launch = Some(JavaLaunch {
-                            main_class,
-                            project_name,
-                            class_paths: pending.class_paths,
-                            cwd: self.workspace.root().to_path_buf(),
-                        });
+                        self.debug.java_launch = java_launch;
                         self.debug.plan = Some(LaunchPlan {
                             adapter: "jdtls".to_string(),
                             adapter_args: Vec::new(),
                             adapter_id: "java".to_string(),
                             program: pending.path,
                             label: "java-debug".to_string(),
-                            transport: LaunchTransport::Tcp,
+                            transport: LaunchTransport::TcpConnect,
                             tcp_address: Some(address),
                             launch_mode: None,
                             env: Vec::new(),
-                            attach: None,
+                            attach: attached.clone(),
                         });
                         self.debug.session = Some(session);
                         self.debug.status = DebugStatus::Starting;
+                        self.debug.launched = false;
                         self.debug.configured = false;
                         self.debug.frames.clear();
                         self.debug.variables.clear();
-                        self.set_status("Starting Java debugging…");
+                        self.set_status(if attached.is_some() {
+                            "Attaching with Java debugging…"
+                        } else {
+                            "Starting Java debugging…"
+                        });
                     }
                     Err(err) => self.debug_fail(&err),
                 }

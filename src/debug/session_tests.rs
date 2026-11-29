@@ -58,7 +58,7 @@ fn serve_mock_dap(listener: std::net::TcpListener) {
                 &json!({ "seq": id + 2000, "type": "event", "event": "initialized" }),
             );
         }
-        if command == "launch" {
+        if command == "launch" || command == "attach" {
             let _ = crate::debug::protocol::write_message(
                 &mut writer,
                 &json!({
@@ -674,4 +674,59 @@ fn drives_a_js_debug_plan_to_a_stopped_event() {
     assert!(stopped, "the js-debug plan should stop on a breakpoint");
     drop(session);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn attaches_to_a_ruby_dap_server_without_spawning_an_adapter() {
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind a mock DAP server");
+    let port = listener.local_addr().unwrap().port();
+    let _server = std::thread::spawn(move || serve_mock_dap(listener));
+
+    let target = super::super::parse_attach_target(&format!("127.0.0.1:{port}"))
+        .expect("parse the attach target");
+    let plan = super::super::attach_plan_for(
+        crate::language::LanguageId::Ruby,
+        &target,
+        Path::new("/tmp/project/app.rb"),
+        Path::new("/tmp/project"),
+    )
+    .expect("ruby attach plan");
+    assert_eq!(plan.transport, super::super::LaunchTransport::TcpConnect);
+    assert_eq!(plan.adapter, "rdbg");
+
+    let mut session = DebugSession::connect_tcp(plan.tcp_address.as_deref().unwrap())
+        .expect("connect to the rdbg DAP server");
+    session.initialize(&plan.adapter_id).unwrap();
+
+    let mut stopped = false;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !stopped {
+        for event in session.poll() {
+            match event {
+                DebugEvent::Initialized => {
+                    session
+                        .attach(super::super::attach_arguments(&plan.adapter_id, &target))
+                        .unwrap();
+                    session.configuration_done().unwrap();
+                }
+                DebugEvent::Stopped {
+                    reason, thread_id, ..
+                } => {
+                    assert_eq!(reason, "breakpoint");
+                    assert_eq!(thread_id, Some(1));
+                    stopped = true;
+                }
+                _ => {}
+            }
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        stopped,
+        "a connect-only attach should reach a stopped event"
+    );
 }

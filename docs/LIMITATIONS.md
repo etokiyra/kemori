@@ -345,8 +345,8 @@ describes the current state.
 
 ## Debugging
 
-- **Every listed language now has a debug-adapter plan; DAP attach is still
-  missing.** Kemori pins and installs `debugpy==1.8.22`,
+- **Every listed language has a debug-adapter plan; native and Swift attach are
+  the remaining gap.** Kemori pins and installs `debugpy==1.8.22`,
   `dlv@v1.27.2`, `js-debug-dap-v1.140.0`, `netcoredbg-3.2.0-1092`,
   `java-debug-0.53.1`, Ruby's `debug` gem `1.11.1` and the
   `vscode-php-debug` bridge `1.40.2`, and uses the managed Dart SDK's
@@ -357,13 +357,16 @@ describes the current state.
   JDT LS and PHP requires a PHP runtime with Xdebug. Other adapters can be
   supplied through `KEMORI_DEBUG_ADAPTER` and `KEMORI_DEBUG_ADAPTER_ARGS`.
 - **Attach support is adapter-specific.** Python, Go, JS/TS, C#, PHP and Dart
-  accept a process id or `host:port`. Native/Swift attach, Java attach through
-  JDT LS and Ruby's rdbg attach are not wired, and report precise messages.
+  accept a process id or `host:port`. Java attaches to a JDWP `host:port`
+  through the running JDT LS and Ruby attaches to the port a program opened with
+  `rdbg --open --port <port>`; neither accepts a process id. Native/Swift
+  attach is not wired and reports a precise message.
 - **Java debugging depends on a ready JDT LS.** Kemori loads the java-debug jar
   at JDT LS initialization, so a server that was already running before the jar
   was installed must be restarted. The active file's main class and runtime
-  classpath are resolved through JDT LS; there is no launch-profile UI, VM
-  argument editor or attach flow yet.
+  classpath are resolved through JDT LS for launch; attach expects an existing
+  JDWP `host:port` and does not resolve a process id to one. There is no
+  launch-profile UI or VM argument editor yet.
 - **C# launch expects a built project in the workspace root.** The plan finds a
   `.csproj` directly in the workspace root and the newest matching
   `bin/Debug/*/<name>.dll`; project subdirectories, launch profiles, MSBuild
@@ -379,10 +382,10 @@ describes the current state.
   first save rather than holding the save path.
 - **The debug view is console-based.** Stack frames, scopes, variables and watch
   values are written to the **Debug Console** and can be reopened as pickers;
-  there is no separate variables tree, hover evaluation, attach flow or
-  multi-thread UI yet. Conditional breakpoints and logpoints are supported, but
-  watch expressions evaluate only in the top frame and there is no expression
-  editor beyond the prompt.
+  there is no separate variables tree, hover evaluation or multi-thread UI yet.
+  Conditional breakpoints and logpoints are supported, but watch expressions
+  evaluate only in the top frame and there is no expression editor beyond the
+  prompt.
 - **Launch configuration is inferred, not user-written.** The active file is
   the program for Python, and the conventional `target/debug/<package>` or
   `a.out` binary for Rust/C/C++. A project that needs arguments, environment
