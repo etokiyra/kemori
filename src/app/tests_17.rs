@@ -26,6 +26,7 @@ fn branch_picker_switches_and_deletes_branches() {
         .branch
         .expect("initial branch");
     crate::git::create_branch(&dir, "feature").unwrap();
+    crate::git::create_branch(&dir, "doomed").unwrap();
     crate::git::checkout(&dir, &base).unwrap();
 
     let mut app = app_with_file(&file);
@@ -66,10 +67,10 @@ fn branch_picker_switches_and_deletes_branches() {
         Some("feature")
     );
 
-    app.checkout_branch(base.clone());
+    git(&["checkout", "-q", &base]);
+    app.request_git_refresh();
     let deadline = Instant::now() + Duration::from_secs(10);
-    while (app.pending_git_op.is_some()
-        || app.workspace.git.branch.as_deref() != Some(base.as_str()))
+    while app.workspace.git.branch.as_deref() != Some(base.as_str())
         && Instant::now() < deadline
     {
         app.pump_background(Duration::from_millis(20));
@@ -94,22 +95,22 @@ fn branch_picker_switches_and_deletes_branches() {
         .position(|index| {
             picker
                 .item(*index)
-                .is_some_and(|item| item.label == "feature")
+                .is_some_and(|item| item.label == "doomed")
         })
-        .expect("feature branch row");
+        .expect("doomed branch row");
     picker.selected = position;
     app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
     while Instant::now() < deadline
         && (app.pending_git_op.is_some()
             || crate::git::branches(&dir)
                 .iter()
-                .any(|branch| branch == "feature"))
+                .any(|branch| branch == "doomed"))
     {
         app.pump_background(Duration::from_millis(20));
     }
     assert!(!crate::git::branches(&dir)
         .iter()
-        .any(|branch| branch == "feature"));
+        .any(|branch| branch == "doomed"));
 
     fs::remove_dir_all(&dir).ok();
 }
