@@ -68,12 +68,16 @@ fn branch_picker_switches_and_deletes_branches() {
 
     app.checkout_branch(base.clone());
     let deadline = Instant::now() + Duration::from_secs(10);
-    while app.pending_git_op.is_some() && Instant::now() < deadline {
+    while (app.pending_git_op.is_some()
+        || app.workspace.git.branch.as_deref() != Some(base.as_str()))
+        && Instant::now() < deadline
+    {
         app.pump_background(Duration::from_millis(20));
     }
     assert_eq!(
-        crate::git::GitInfo::detect(&dir).branch.as_deref(),
-        Some(base.as_str())
+        app.workspace.git.branch.as_deref(),
+        Some(base.as_str()),
+        "the branch picker must see the refreshed current branch"
     );
     app.open_branch_picker();
     while Instant::now() < deadline
@@ -95,7 +99,12 @@ fn branch_picker_switches_and_deletes_branches() {
         .expect("feature branch row");
     picker.selected = position;
     app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
-    while app.pending_git_op.is_some() && Instant::now() < deadline {
+    while Instant::now() < deadline
+        && (app.pending_git_op.is_some()
+            || crate::git::branches(&dir)
+                .iter()
+                .any(|branch| branch == "feature"))
+    {
         app.pump_background(Duration::from_millis(20));
     }
     assert!(!crate::git::branches(&dir)
@@ -190,12 +199,9 @@ fn git_history_picker_opens_commit_details() {
     };
     assert_eq!(picker.title, "Git History");
     assert!(
-        picker
-            .filtered
-            .iter()
-            .any(|index| picker
-                .item(*index)
-                .is_some_and(|item| item.label == "initial history entry")),
+        picker.filtered.iter().any(|index| picker
+            .item(*index)
+            .is_some_and(|item| item.label == "initial history entry")),
         "commit was not listed"
     );
     app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));

@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Kemori was previously published as **Koda** (crate `koda-ide`, binary `koda`).
 Historical entries below retain the old name; 3.0.0 is the rename release.
 
+## [3.3.1] - 2026-11-30
+
+### Fixed
+- **Stabilized the branch-picker integration test on slower macOS CI runners.** The release is functionally unchanged.
+
 ## [3.3.0] - 2026-11-30
 
 ### Fixed
@@ -902,6 +907,7 @@ starts working.
 > tool. See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md#provisioning). Windows is
 > not supported.
 
+[3.3.1]: https://github.com/etokiyra/kemori/releases/tag/v3.3.1
 [3.3.0]: https://github.com/etokiyra/kemori/releases/tag/v3.3.0
 [3.2.1]: https://github.com/etokiyra/kemori/releases/tag/v3.2.1
 [3.2.0]: https://github.com/etokiyra/kemori/releases/tag/v3.2.0

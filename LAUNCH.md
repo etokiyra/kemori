@@ -150,7 +150,7 @@ Then stop typing and go fix something.
 
 **Mastodon / Bluesky**
 
-> I released Kemori 3.3.0 — a terminal IDE that installs its own language
+> I released Kemori 3.3.1 — a terminal IDE that installs its own language
 > servers. Open a project, it fetches and verifies rust-analyzer / gopls /
 > clangd / debugpy and configures them. No config file, no plugins.
 > Rust + ratatui, MPL-2.0, Linux + macOS.

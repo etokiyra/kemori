@@ -1,8 +1,8 @@
 # NEXT — the working plan for turning Kemori into a full IDE
 
-**Status snapshot:** 2026-11-30, version 3.3.0 checkpoint.
+**Status snapshot:** 2026-11-30, version 3.3.1 checkpoint.
 **Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (1016 library tests, 55 render tests, plus tooling suites with ignored live tests). The provisioned `docker-langserver`, `neocmakelsp`, `lemminx`, `protols`, `nomicfoundation-solidity-language-server`, `zls`, `terraform-ls`, `clojure-lsp`, `elp`, `vue-language-server` and `svelte-language-server` completed live LSP handshakes on Linux glibc x86_64, `cmake-format` formatted a snapshot through stdin, `xmllint --format`, `zig fmt --stdin`, `terraform fmt -`, `scalafmt 3.11.5 --stdin`, `fourmolu 0.21.0.0 --stdin-input-file`, `cljfmt fix -q -` and `efmt -` were checked the same way, Prettier formatted GraphQL, Solidity, Vue SFCs and Svelte components through managed Node.js, and `clang-format` formatted a `.proto` snapshot. R's `languageserver` is wired but not live-verified (no R runtime on the audit host), Metals is wired for discovery but not live-verified (no JVM/Coursier stack on the audit host), HLS is wired for discovery but not live-verified (no GHC/Cabal/Stack toolchain on the audit host), and Julia's LanguageServer.jl/`jlfmt` are wired for discovery but not live-verified (no Julia runtime on the audit host).
-**Release status:** `v3.3.0` is the Phase 3 / Git checkpoint. The repository, tag and release notes are ready; crates.io and AUR publication are not part of this checkpoint. AUR publication remains blocked because AUR account registration is disabled.
+**Release status:** `v3.3.1` is the Phase 3 / Git checkpoint, replacing 3.3.0 with a macOS CI test-stability fix. crates.io 3.3.0 is published; the GitHub release and AUR packaging are refreshed for 3.3.1.
 
 ### What this session completed
 
@@ -1040,7 +1040,8 @@ Keep this table current so the next session knows where to resume.
 | Release 3.1.0 | done | 36c349e | crates.io, docs.rs, GitHub release with four tarballs, deb/rpm and verified checksums |
 | Release 3.2.0 | done | v3.2.0 | Superseded by 3.2.1 after a musl-only test failure; crates.io and GitHub assets remain published |
 | Release 3.2.1 | done | v3.2.1 | Fixes the musl netcoredbg test; crates.io, docs.rs and GitHub release |
-| Release 3.3.0 | checkpoint | v3.3.0 | Phase 3 complete, Git branch/history/blame, docs and tests refreshed |
+| Release 3.3.0 | checkpoint | v3.3.0 | Phase 3 complete, Git branch/history/blame, docs and tests refreshed; superseded by 3.3.1 on macOS CI |
+| Release 3.3.1 | checkpoint | v3.3.1 | Stabilizes the branch-picker test on macOS CI; same feature set as 3.3.0 |
 | AUR publication | blocked | dd64f6b | AUR account registration is disabled; packages remain at 3.0.0 and cannot be pushed until registration reopens |
 | 1. Bottom panel | done | 3f1083e | Problems, Output and Debug Console; `Ctrl+J`, tab switching, resize, per-tab state |
 | 1. Integrated terminal | done | unreleased | PTY via `libc`, four-tab panel, sessions, scrollback, copy/paste, resize, process-group shutdown |
