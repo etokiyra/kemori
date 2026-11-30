@@ -10,7 +10,7 @@ This directory contains two ready-to-push AUR packages:
 
 | Directory | AUR package | Source |
 | --- | --- | --- |
-| `kemori/` | stable release | GitHub tag `v3.0.0` (refresh pending publication) |
+| `kemori/` | stable release | GitHub tag `v3.3.1` |
 | `kemori-git/` | VCS package | `master` from GitHub |
 
 Both install `/usr/bin/kemori`, so a normal Arch/Artix `sudo kemori` resolves the
@@ -27,13 +27,13 @@ namcap PKGBUILD
 namcap <built-package>.pkg.tar.zst
 ```
 
-- `kemori 3.0.0-1` built successfully; its package contains `/usr/bin/kemori`.
-- `makepkg --verifysource` passed for the 3.0.0 source archive, and
-  `makepkg --printsrcinfo` matches the checked-in `.SRCINFO`.
+- `kemori 3.3.1-1` built successfully on an Arch-compatible host; the package contains `/usr/bin/kemori`.
+- `makepkg --verifysource` passed for the 3.3.1 source archive, and
+  `makepkg --printsrcinfo` matches the checked-in `.SRCINFO` for both packages.
 - `kemori-git` built successfully; its `pkgver()` derives the version from
   `git describe`, and the package provides and conflicts with `kemori`.
-- `namcap` reported no findings for the earlier packages; rerun it for 3.0.0
-  before pushing.
+- `namcap` was clean for the earlier packages; it is not installed on this
+  host, so rerun it before pushing.
 - Runtime dependencies are `glibc` and `libgcc`; language runtimes and servers
   are `optdepends`, because Kemori itself provisions or discovers them.
 
@@ -47,7 +47,7 @@ cp ~/Projects/kemori/packaging/aur/kemori/PKGBUILD /tmp/aur-kemori/
 cp ~/Projects/kemori/packaging/aur/kemori/.SRCINFO /tmp/aur-kemori/
 cd /tmp/aur-kemori
 git add PKGBUILD .SRCINFO
-git commit -m "Initial import: kemori 3.0.0"
+git commit -m "Update kemori to 3.3.1"
 git push
 ```
 
