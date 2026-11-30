@@ -6,14 +6,14 @@
 //! one slow formatter or installer cannot stall unrelated editor services.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use crate::git::GitInfo;
+use crate::git::{GitBlameLine, GitCommit, GitInfo};
 use crate::language::LanguageService;
 use crate::language::WorkspaceSymbol;
 use crate::language::detection::Confidence;
@@ -91,6 +91,20 @@ enum Request {
         path: PathBuf,
         staged: Option<bool>,
     },
+    /// List local branches.
+    GitBranches { root: PathBuf },
+    /// List recent commits.
+    GitLog { root: PathBuf, limit: usize },
+    /// Load one commit's details and patch.
+    GitShowCommit { root: PathBuf, hash: String },
+    /// Annotate one working-tree file with blame.
+    GitBlame { root: PathBuf, path: PathBuf },
+    /// Switch to an existing branch.
+    GitBranchCheckout { root: PathBuf, branch: String },
+    /// Create and switch to a new branch.
+    GitBranchCreate { root: PathBuf, name: String },
+    /// Delete a local branch.
+    GitBranchDelete { root: PathBuf, branch: String },
     /// Apply or revert one hunk.
     GitApplyPatch {
         root: PathBuf,
@@ -183,6 +197,28 @@ pub enum Event {
         path: PathBuf,
         staged: bool,
         result: Result<String, String>,
+    },
+    /// Local branches for the branch picker.
+    GitBranches {
+        root: PathBuf,
+        result: Result<Vec<String>, String>,
+    },
+    /// Recent commits for the history picker.
+    GitLog {
+        root: PathBuf,
+        result: Result<Vec<GitCommit>, String>,
+    },
+    /// A commit's full details for the read-only commit view.
+    GitCommitDetails {
+        root: PathBuf,
+        hash: String,
+        result: Result<String, String>,
+    },
+    /// Blame annotations for one file.
+    GitBlame {
+        root: PathBuf,
+        path: PathBuf,
+        result: Result<Vec<GitBlameLine>, String>,
     },
     /// The result of applying or reverting one hunk.
     GitPatchApplied {
@@ -411,6 +447,45 @@ impl Background {
         let _ = self.requests.send(Request::GitDiff { root, path, staged });
     }
 
+    /// Ask for the repository's local branches.
+    pub fn git_branches(&self, root: PathBuf) {
+        let _ = self.requests.send(Request::GitBranches { root });
+    }
+
+    /// Ask for recent commits.
+    pub fn git_log(&self, root: PathBuf, limit: usize) {
+        let _ = self.requests.send(Request::GitLog { root, limit });
+    }
+
+    /// Ask for one commit's details.
+    pub fn git_show_commit(&self, root: PathBuf, hash: String) {
+        let _ = self.requests.send(Request::GitShowCommit { root, hash });
+    }
+
+    /// Ask for blame annotations for one file.
+    pub fn git_blame(&self, root: PathBuf, path: PathBuf) {
+        let _ = self.requests.send(Request::GitBlame { root, path });
+    }
+
+    /// Ask to switch to an existing branch.
+    pub fn git_checkout(&self, root: PathBuf, branch: String) {
+        let _ = self
+            .requests
+            .send(Request::GitBranchCheckout { root, branch });
+    }
+
+    /// Ask to create and switch to a new branch.
+    pub fn git_create_branch(&self, root: PathBuf, name: String) {
+        let _ = self.requests.send(Request::GitBranchCreate { root, name });
+    }
+
+    /// Ask to delete a local branch.
+    pub fn git_delete_branch(&self, root: PathBuf, branch: String) {
+        let _ = self
+            .requests
+            .send(Request::GitBranchDelete { root, branch });
+    }
+
     /// Ask to apply or revert one hunk.
     pub fn git_apply_patch(
         &self,
@@ -490,247 +565,4 @@ impl Background {
     }
 }
 
-/// Execute one request and publish its event(s).
-fn handle_request(
-    request: Request,
-    language: &LanguageService,
-    events: &Sender<Event>,
-    task_cancel: &Arc<AtomicBool>,
-) {
-    match request {
-        Request::Detect { path, markers } => {
-            let result = language.detect_file(&path, &markers);
-            let _ = events.send(Event::Detected {
-                path,
-                language: result.language,
-                confidence: result.confidence,
-            });
-        }
-        Request::Diagnostics {
-            path,
-            language: id,
-            text,
-            revision,
-        } => {
-            let diagnostics = language.provider(id).diagnostics(&text);
-            let _ = events.send(Event::Diagnostics {
-                path,
-                revision,
-                diagnostics,
-            });
-        }
-        Request::Format {
-            path,
-            language: id,
-            text,
-            revision,
-        } => {
-            let outcome = language.provider(id).format(&path, &text);
-            let _ = events.send(Event::Formatted {
-                path,
-                revision,
-                outcome,
-            });
-        }
-        Request::WorkspaceSymbols { root, revision } => {
-            let symbols = language.workspace_symbols(&root, 3000);
-            let _ = events.send(Event::WorkspaceSymbols { revision, symbols });
-        }
-        Request::ProjectLanguages { root } => {
-            let languages = language.detect_project_languages(&root, PROJECT_SCAN_LIMIT);
-            let _ = events.send(Event::ProjectLanguages(languages));
-        }
-        Request::ProjectDiagnostics {
-            root,
-            skip,
-            revision,
-        } => {
-            let problems = language.project_diagnostics(&root, &skip, PROJECT_SCAN_LIMIT, 2000);
-            let _ = events.send(Event::ProjectDiagnostics { revision, problems });
-        }
-        Request::SearchProject {
-            root,
-            query,
-            options,
-            replacement,
-            revision,
-        } => {
-            let result =
-                crate::search::search_project(&root, &query, &options, replacement.as_deref(), 500);
-            let _ = events.send(Event::SearchResults { revision, result });
-        }
-        Request::ReplaceProject {
-            root,
-            query,
-            options,
-            replacement,
-            revision,
-            skip,
-        } => {
-            let skip: HashSet<PathBuf> = skip.into_iter().collect();
-            let result =
-                crate::search::replace_project(&root, &query, &options, &replacement, &skip);
-            let _ = events.send(Event::ProjectReplaced { revision, result });
-        }
-        Request::DiscoverTools => {
-            let _ = events.send(Event::Tools(ToolRegistry::discover_cached()));
-        }
-        Request::InstallTool(tool) => {
-            let result = crate::language::tools::install(tool);
-            let _ = events.send(Event::ToolInstalled { tool, result });
-            // Re-probe so the setup view and server startup see the new state
-            // immediately.
-            let _ = events.send(Event::Tools(ToolRegistry::discover_cached()));
-        }
-        Request::RefreshGit { root } => {
-            // Routed through the pluggable command runner: local unless
-            // KEMORI_REMOTE names an SSH host (an experimental, git-only seam).
-            // The pre-rename KODA_REMOTE spelling still works for one release.
-            let remote = std::env::var("KEMORI_REMOTE")
-                .or_else(|_| std::env::var("KODA_REMOTE"))
-                .ok();
-            let runner = crate::remote::runner_for(remote.as_deref());
-            let _ = events.send(Event::Git(GitInfo::detect_with(runner.as_ref(), &root)));
-        }
-        Request::GitLineMarkers {
-            root,
-            paths,
-            revision,
-        } => {
-            let markers = paths
-                .into_iter()
-                .map(|path| {
-                    let markers = crate::git::line_changes(&root, &path);
-                    (path, markers)
-                })
-                .collect();
-            let _ = events.send(Event::GitLineMarkers { revision, markers });
-        }
-        Request::GitDiff { root, path, staged } => {
-            let resolved = match staged {
-                Some(side) => crate::git::diff(&root, &path, side)
-                    .map(|text| (text, side))
-                    .map_err(|err| format!("Could not diff {}: {err}", path.display())),
-                None => match crate::git::diff(&root, &path, false) {
-                    Ok(text) if !text.is_empty() => Ok((text, false)),
-                    Ok(_) => crate::git::diff(&root, &path, true)
-                        .map(|text| (text, true))
-                        .map_err(|err| format!("Could not diff {}: {err}", path.display())),
-                    Err(err) => Err(format!("Could not diff {}: {err}", path.display())),
-                },
-            };
-            let event = match resolved {
-                Ok((text, staged)) => Event::GitDiff {
-                    root,
-                    path,
-                    staged,
-                    result: Ok(text),
-                },
-                Err(message) => Event::GitDiff {
-                    root,
-                    path,
-                    staged: staged.unwrap_or(false),
-                    result: Err(message),
-                },
-            };
-            let _ = events.send(event);
-        }
-        Request::GitApplyPatch {
-            root,
-            path,
-            staged,
-            patch,
-            reverse,
-        } => {
-            let result = crate::git::apply_patch(&root, &patch, reverse, staged);
-            let _ = events.send(Event::GitPatchApplied {
-                root: root.clone(),
-                path,
-                staged,
-                reverse,
-                result,
-            });
-            let _ = events.send(Event::Git(GitInfo::detect(&root)));
-        }
-        Request::GitPush { root } => {
-            let result = crate::git::push(&root);
-            let _ = events.send(Event::GitOperation {
-                label: "Push",
-                result,
-            });
-            let _ = events.send(Event::Git(GitInfo::detect(&root)));
-        }
-        Request::GitPull { root } => {
-            let result = crate::git::pull(&root);
-            let _ = events.send(Event::GitOperation {
-                label: "Pull",
-                result,
-            });
-            let _ = events.send(Event::Git(GitInfo::detect(&root)));
-        }
-        Request::GitFetch { root } => {
-            let result = crate::git::fetch(&root);
-            let _ = events.send(Event::GitOperation {
-                label: "Fetch",
-                result,
-            });
-            let _ = events.send(Event::Git(GitInfo::detect(&root)));
-        }
-        Request::GithubCreate { root, name } => {
-            let result = if !crate::github::available() {
-                Err("GitHub CLI (gh) is not installed".to_string())
-            } else if crate::github::auth_status().is_none() {
-                Err("Not logged in to GitHub — run `gh auth login`".to_string())
-            } else {
-                crate::github::create_repo(&root, &name, false)
-            };
-            let _ = events.send(Event::GitOperation {
-                label: "GitHub",
-                result,
-            });
-            let _ = events.send(Event::Git(GitInfo::detect(&root)));
-        }
-        Request::GitCommit { root, message } => {
-            let result = crate::git::commit_all(&root, &message);
-            let _ = events.send(Event::GitCommitted { result });
-            // Refresh so the status bar and changed-files list reflect the new
-            // state immediately.
-            let _ = events.send(Event::Git(GitInfo::detect(&root)));
-        }
-        Request::GitStage { root, path, staged } => {
-            let result = if staged {
-                crate::git::stage(&root, &path)
-            } else {
-                crate::git::unstage(&root, &path)
-            };
-            let _ = events.send(Event::GitStaged {
-                path,
-                staged,
-                result,
-            });
-            let _ = events.send(Event::Git(GitInfo::detect(&root)));
-        }
-        Request::CreateProject {
-            parent,
-            name,
-            language,
-        } => {
-            let outcome = crate::project::create::create(&parent, &name, language);
-            let _ = events.send(Event::ProjectCreated {
-                name,
-                language,
-                outcome,
-            });
-        }
-        Request::RunTask { root, task } => {
-            let sender = events.clone();
-            let outcome = crate::task_run::run(&root, task, task_cancel, move |stream, text| {
-                let _ = sender.send(Event::TaskOutput {
-                    stream,
-                    text: text.to_string(),
-                });
-            });
-            let _ = events.send(Event::TaskRun(outcome));
-        }
-    }
-}
+include!("background_requests.rs");

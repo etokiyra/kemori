@@ -144,6 +144,53 @@ const BASH_LS_SPEC: &str = "bash-language-server@5.8.1";
 const TYPESCRIPT_LS_SPEC: &str = "typescript-language-server@6.0.1";
 const TYPESCRIPT_SPEC: &str = "typescript@7.0.2";
 const VSCODE_LANGSERVERS_SPEC: &str = "vscode-langservers-extracted@4.10.0";
+const DOCKERFILE_LS_SPEC: &str = "dockerfile-language-server-nodejs@0.15.0";
+
+/// CMake's language server and formatter are pinned independent tools.
+const NEOCMAKELSP_VERSION: &str = "0.12.0";
+const CMAKELANG_SPEC: &str = "cmakelang==0.6.13";
+
+/// The native LemMinX XML server published with the vscode-xml release.
+const LEMMINX_VERSION: &str = "0.29.3";
+
+/// The Protols Protocol Buffer language server.
+const PROTOLS_VERSION: &str = "0.14.1";
+
+/// Solidity's language server and its Prettier plugin.
+const SOLIDITY_LS_SPEC: &str = "@nomicfoundation/solidity-language-server@0.9.3";
+const PRETTIER_SOLIDITY_SPEC: &str = "prettier-plugin-solidity@2.5.0";
+
+/// The ZLS release Kemori provisions for Zig.
+const ZLS_VERSION: &str = "0.17.0";
+
+/// The Terraform language server module Kemori provisions with Go.
+const TERRAFORM_LS_SPEC: &str = "github.com/hashicorp/terraform-ls@v0.39.1";
+
+/// The Scalafmt release Kemori provisions for Scala.
+pub(crate) const SCALAFMT_VERSION: &str = "3.11.5";
+
+/// The Fourmolu release Kemori provisions for Haskell.
+pub(crate) const FOURMOLU_VERSION: &str = "0.21.0.0";
+
+/// The clojure-lsp release Kemori provisions for Clojure.
+const CLOJURE_LSP_VERSION: &str = "2026.10.15-11.42.38";
+
+/// The cljfmt release Kemori provisions for Clojure.
+const CLJFMT_VERSION: &str = "0.16.6";
+
+/// The ELP release Kemori provisions for Erlang.
+const ELP_VERSION: &str = "2026-11-20";
+
+/// The efmt release Kemori provisions for Erlang formatting.
+const EFMT_VERSION: &str = "0.21.1";
+
+/// The Vue language server package Kemori provisions with npm.
+const VUE_LS_SPEC: &str = "@vue/language-server@3.3.14";
+
+/// The Svelte language server and its Prettier plugin.
+const SVELTE_LS_SPEC: &str = "svelte-language-server@0.18.6";
+const PRETTIER_SVELTE_SPEC: &str = "prettier-plugin-svelte@4.2.0";
+
 const PRETTIER_SPEC: &str = "prettier@3.9.9";
 const PYTHON_LSP_SPEC: &str = "python-lsp-server==1.15.0";
 
@@ -160,6 +207,8 @@ const STYLUA_VERSION: &str = "2.6.0";
 const RUBOCOP_VERSION: &str = "1.93.0";
 const PHP_CS_FIXER_VERSION: &str = "3.95.32";
 const GOOGLE_JAVA_FORMAT_VERSION: &str = "2.0.0";
+const KTLINT_VERSION: &str = "1.8.0";
+const CSHARPIER_VERSION: &str = "1.4.2";
 
 /// The `debugpy` release Kemori provisions as Python's debug adapter.
 ///

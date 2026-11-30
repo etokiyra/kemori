@@ -124,11 +124,13 @@ describes the current state.
 
 ## Search and project
 
-- **Project setup detects languages by extension only.** The project scan walks
-  up to 4000 files with the same bounded, `.gitignore`-aware rules as quick
-  open, and counts a language only from a recognised file extension. A project
-  whose only source is, say, a shebang-only script with no extension is not
-  detected by the project scan; opening the file still detects it normally.
+- **Project setup detects languages by extension and opt-in file names.** The
+  project scan walks up to 4000 files with the same bounded, `.gitignore`-aware
+  rules as quick open, and counts a language from a recognised extension or, for
+  providers that opt in, a recognised file name (a bare `Dockerfile` or
+  `Containerfile`). A project whose only source is a shebang-only script with no
+  extension is still not detected by the project scan; opening the file detects
+  it normally.
 - **Project setup installs missing tools one at a time.** It reuses the single
   install path (and its advisory lock), so a project with several missing
   toolchains provisions them sequentially. The UI stays responsive, but a large
@@ -314,18 +316,134 @@ describes the current state.
   It records, per language, the built-in offline capabilities, the server and its
   pin and verification, the runtime prerequisite, the platforms and the
   verification status. This section lists only the known gaps.
+- **Svelte shares the HTML tokenizer with Vue.** Kemori highlights tags and
+  embedded script/style through the HTML/JavaScript/CSS tokenizers, adds
+  `{#if}`-style block markers plus block/rune completion, and builds the outline
+  from template `id` anchors and script declarations. Svelte's expression
+  language is not deeply type-checked by the built-in provider; the Svelte
+  language server supplies that. Prettier formats Svelte through the provisioned
+  `prettier-plugin-svelte`, all on managed Node.js.
+- **Vue is a single-file-component language, not a separate parser.** Kemori
+  highlights Vue SFCs through the HTML provider, which already hands `<script>`
+  and `<style>` bodies to the JavaScript and CSS tokenizers, and adds Vue
+  directives and Composition API completions. Script declarations and template
+  `id` anchors form the outline. Volar adds full template type-checking and
+  semantic navigation; Prettier formats the SFC. Both are provisioned through
+  managed Node.js, so no user setup is required.
+- **Erlang needs no runtime for analysis or formatting, but ELP is glibc-only.**
+  Kemori provisions native `elp` and `efmt`; neither needs an Erlang/OTP
+  installation. ELP publishes glibc Linux and macOS builds, so musl uses a
+  system install, and efmt has no macOS x86_64 asset. `rebar3` tasks still need
+  a system Erlang toolchain. `rebar.config` adds `rebar3 compile`, `rebar3
+  eunit` and `rebar3 ct`.
+- **Clojure formats and analyses without Java, with one platform gap.** Kemori
+  provisions native `clojure-lsp` and `cljfmt`; neither needs a JVM. cljfmt
+  publishes no macOS x86_64 binary, so that host uses a system install. On
+  Linux aarch64 both tools require glibc; x86_64 Linux uses static builds.
+  `project.clj` adds `lein test`; a `deps.edn` file adds `clojure -M:test` only
+  when it declares a `:test` alias, because there is no standard deps.edn test
+  command.
+- **Julia needs a Julia runtime and its packages.** Kemori discovers `julia` and
+  starts `LanguageServer.jl` with `using LanguageServer; runserver()`, and
+  discovers `jlfmt` for formatting. It does not provision Julia, install
+  LanguageServer.jl or install the JuliaFormatter CLI app. The built-in provider
+  handles highlighting, symbols, completion, hover and delimiter checks.
+  `Project.toml`/`JuliaProject.toml` adds `Pkg.instantiate()` and `Pkg.test()`
+  tasks.
+- **Haskell needs HLS and a GHC toolchain for semantic features.** Kemori
+  discovers `haskell-language-server-wrapper` (or `haskell-language-server`)
+  from `PATH`, `~/.ghcup/bin`, `~/.cabal/bin` and other known locations, but it
+  does not provision GHC, Cabal or Stack. The built-in provider handles
+  highlighting, symbols, completion, hover and delimiter checks, and ignores
+  prose in literate `.lhs` files. Kemori provisions native `fourmolu` for
+  formatting regular `.hs` files; it needs glibc and libgmp on Linux, musl
+  falls back to a system install, and literate `.lhs` formatting is refused with
+  a clear message because Fourmolu's GHC parser does not accept literate input.
+- **Scala needs Metals for semantic features.** Kemori discovers an existing
+  `metals` launcher, but does not provision the JVM, Coursier, Bloop and Metals
+  stack it depends on. The built-in provider handles highlighting, symbols,
+  completion, hover and delimiter checks. Kemori provisions native `scalafmt`
+  and rewrites a project `.scalafmt.conf`'s `version` line to the pinned
+  formatter, because native Scalafmt refuses a mismatched version. Without a
+  project config the default dialect is Scala 3.
+- **R needs an R runtime and the `languageserver` package.** Kemori discovers
+  `Rscript` and launches `languageserver::run()`, but it never installs R or
+  writes to the user's R library. The built-in provider is lexical: it
+  highlights syntax, outlines assignments/classes, completes common base
+  functions and checks delimiter balance. No formatter is wired because
+  `styler` is a separate R package; install it yourself if you want external
+  formatting.
+- **Terraform formatting and tasks need the Terraform CLI.** `terraform-ls` is
+  pinned and installed with managed Go, but `terraform fmt`, `init`, `validate`
+  and `plan` require a system `terraform`. The built-in provider is lexical and
+  diagnoses missing/duplicate block labels; full validation and navigation come
+  from terraform-ls. HCL heredoc bodies are skipped by the label checks, and
+  `.tfvars` files are sent to the server as `terraform` rather than
+  `terraform-vars`, so variable-file indexing may be reduced.
+- **Zig formatting and tasks need the Zig toolchain.** The native `zls` server
+  is pinned and provisioned, but `zig fmt`, `zig build` and `zig build test`
+  require a system `zig`. The built-in provider is lexical; zls supplies
+  semantic navigation and completion. zls publishes glibc Linux and macOS
+  binaries only, so musl uses a system install.
+- **Diff/patch is a display format, not an editable language.** It highlights
+  file and hunk headers and added/removed lines, outlines files and hunks, and
+  checks hunk-header shape. There is no formatter or server; applying or
+  reverting hunks stays with Git and the diff overlay. A context line whose
+  content begins with `@@` is treated as context, not a hunk, because hunk
+  headers must start in column zero.
+- **Solidity's built-in provider is lexical and formatting needs the Prettier
+  plugin.** Contracts, functions, events and errors are outlined and delimiter
+  balance is checked; semantic validation, navigation and rename come from the
+  Nomic Foundation server. Prettier is provisioned with the Solidity plugin, so
+  no config file is required, but a project that pins its own Prettier must
+  include the plugin.
+- **Protobuf formatting needs `clang-format`.** The pinned `protols` server
+  provides completion, hover, navigation, rename and formatting, but its
+  formatter delegates to LLVM's `clang-format`, which is discovered rather than
+  provisioned. The built-in provider is lexical: it highlights, outlines and
+  checks delimiter balance, while full validation comes from Protols and an
+  optional `protoc`.
+- **GraphQL is lexical and does not validate against a schema.** The official
+  `graphql-language-service` is not wired because it requires a `graphql-config`
+  file, which would break zero-config editing. Braces/brackets, definition and
+  operation symbols, completion and Prettier formatting work without a schema;
+  schema-aware validation is left to a future optional integration.
+- **`.env` files are analysed value-blind.** Hover reports only that a value is
+  hidden, diagnostics never quote a value, symbols and provider completions
+  contain keys only, and generic buffer-word completion is disabled for this
+  language so a secret cannot be suggested back. Only `.env`, common `.env.*`
+  names and the `.env` extension are detected; arbitrary suffixes are not. There
+  is no language server or formatter.
+- **INI is lexical and claims specific extensions, not `.conf` broadly.**
+  `.ini`, `.cfg` and `.properties` plus known names such as `.editorconfig`,
+  `.gitconfig` and `php-fpm.conf` are recognised. A general `.conf` file may be
+  nginx, Apache or systemd syntax, so it is left to a system language or plain
+  text rather than highlighted as INI. There is no language server or formatter;
+  sections, keys and duplicate-key checks are built in.
+- **XML's server binary is glibc-only and its formatter is a system tool.**
+  LemMinX publishes native binaries for glibc Linux and macOS; musl falls back
+  to a system install. `xmllint --format` comes from libxml2 and is discovered,
+  not provisioned. The built-in provider checks tag nesting and outlines keyed
+  elements; schema validation and completion come from LemMinX when a document
+  binds a grammar.
+- **Makefile has no language server.** Highlighting, target symbols, completion,
+  hover and duplicate-target diagnostics are built in; formatting is not
+  provided and navigation stays within the file's targets. The project's
+  Makefile targets are offered as `make <target>` tasks.
 - **Built-in depth varies.** Several languages have built-in highlighting,
   symbols and completion but thin or no built-in diagnostics; their quality
   comes from the language server where one is installed.
-- **Formatter provisioning is partial.** Ruff, SQLFluff, Stylua, RuboCop,
-  PHP-CS-Fixer and google-java-format are pinned and provisioned, and Black is a
-  discovered Python fallback; Swift's `swift-format` ships with the managed
-  Swift toolchain. Kotlin (`ktlint`) and C# (`csharpier`) still format only
-  through an installed executable.
+- **Formatter provisioning is platform-aware.** Ruff, SQLFluff, Stylua,
+  RuboCop, PHP-CS-Fixer, google-java-format, ktlint and CSharpier are pinned and
+  provisioned; Black is a discovered Python fallback and Swift's `swift-format`
+  ships with the managed toolchain. google-java-format publishes no native build
+  for musl or macOS x86_64, ktlint needs Java, PHP-CS-Fixer needs a PHP runtime
+  and CSharpier uses the managed .NET SDK; unsupported platforms fall back to a
+  system install with a precise setup reason.
 - **Most servers are not live-verified beyond Linux glibc x86_64.** Only `gopls`,
-  `clangd`, `asm-lsp`, `PLS`, `sqls`, Dart, ElixirLS, Lua, Kotlin, HTML and CSS
-  have had a live handshake, and only on Linux glibc. Every server on Linux musl
-  and macOS is build/unit-verified only.
+  `clangd`, `asm-lsp`, `PLS`, `sqls`, Dart, ElixirLS, Lua, Kotlin, HTML, CSS,
+  Dockerfile, CMake and XML have had a live handshake, and only on Linux glibc.
+  Every server on Linux musl and macOS is build/unit-verified only.
 - **Several servers are platform-limited.** Elixir is Linux-only; Swift is
   native or portable on glibc Linux and discovery-only elsewhere; Assembly has
   no prebuilt aarch64 Linux binary; `clangd` is withheld on musl. See
@@ -380,12 +498,12 @@ describes the current state.
   and writes again. **Save All** still writes every dirty file without
   formatting them, and a very slow formatter finishes asynchronously after the
   first save rather than holding the save path.
-- **The debug view is console-based.** Stack frames, scopes, variables and watch
-  values are written to the **Debug Console** and can be reopened as pickers;
-  there is no separate variables tree, hover evaluation or multi-thread UI yet.
-  Conditional breakpoints and logpoints are supported, but watch expressions
-  evaluate only in the top frame and there is no expression editor beyond the
-  prompt.
+- **The variable tree loads children on demand.** **Debug: Variables…** shows
+  scopes and nested values as a tree, but it does not support setting a variable,
+  paging very large collections, or formats except the adapter's own value text.
+  There is no hover evaluation or multi-thread UI, and watch expressions evaluate
+  only in the top frame; the Debug Console remains the place for adapter output
+  and one-line inspection. Conditional breakpoints and logpoints are supported.
 - **Launch configuration is inferred, not user-written.** The active file is
   the program for Python, and the conventional `target/debug/<package>` or
   `a.out` binary for Rust/C/C++. A project that needs arguments, environment

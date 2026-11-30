@@ -1,7 +1,7 @@
 use super::*;
 use std::fs;
 
-use super::{SETTINGS_ROWS, SettingsRow};
+use super::{SettingsRow, SETTINGS_ROWS};
 use crate::settings::{Settings, ThemeId};
 
 fn temp_project(name: &str) -> PathBuf {
@@ -286,18 +286,14 @@ fn split_shows_two_documents_and_focus_switches() {
     // Typing edits only the focused (right) document.
     app.with_doc(|doc| doc.insert_text("// right\n"));
     let right = (active + 1) % 2;
-    assert!(
-        app.editor.documents[right]
-            .buffer
-            .text()
-            .contains("// right")
-    );
-    assert!(
-        !app.editor.documents[active]
-            .buffer
-            .text()
-            .contains("// right")
-    );
+    assert!(app.editor.documents[right]
+        .buffer
+        .text()
+        .contains("// right"));
+    assert!(!app.editor.documents[active]
+        .buffer
+        .text()
+        .contains("// right"));
 
     fs::remove_dir_all(&dir).ok();
 }
@@ -544,7 +540,7 @@ fn a_run_task_executes_and_shows_its_output() {
     match &app.panel.output {
         Some(run) => {
             assert!(run.success, "the task should have exited cleanly");
-            assert_eq!(run.command, "make");
+            assert_eq!(run.command, "make all");
             assert!(
                 run.lines
                     .iter()
@@ -596,10 +592,9 @@ fn a_running_task_can_be_cancelled() {
     });
     assert!(app.pending_task);
     app.cancel_task();
-    assert!(
-        app.status_message()
-            .is_some_and(|message| message.contains("Cancelling"))
-    );
+    assert!(app
+        .status_message()
+        .is_some_and(|message| message.contains("Cancelling")));
 
     let deadline = Instant::now() + Duration::from_secs(15);
     while app.pending_task && Instant::now() < deadline {
@@ -690,11 +685,10 @@ fn run_active_file_runs_a_standalone_script() {
     let run = app.panel.output.as_ref().expect("task output");
     assert!(run.success);
     assert_eq!(run.command, format!("sh {}", script.display()));
-    assert!(
-        run.lines
-            .iter()
-            .any(|line| line.contains("KEMORI_ACTIVE_FILE_RAN"))
-    );
+    assert!(run
+        .lines
+        .iter()
+        .any(|line| line.contains("KEMORI_ACTIVE_FILE_RAN")));
     fs::remove_dir_all(&dir).ok();
 }
 
@@ -720,4 +714,3 @@ fn run_active_file_refuses_an_unsaved_buffer() {
     );
     fs::remove_dir_all(&dir).ok();
 }
-

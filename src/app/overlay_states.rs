@@ -229,3 +229,45 @@ impl CompletionState {
         }
     }
 }
+
+/// A read-only commit details and patch view.
+pub struct CommitView {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub scroll: usize,
+}
+
+impl CommitView {
+    pub fn new(title: String, text: &str) -> Self {
+        CommitView {
+            title,
+            lines: text.lines().map(str::to_string).collect(),
+            scroll: 0,
+        }
+    }
+
+    pub fn scroll_by(&mut self, delta: isize) {
+        self.scroll = (self.scroll as isize + delta).max(0) as usize;
+    }
+}
+
+/// A read-only annotated-blame view.
+pub struct BlameView {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub scroll: usize,
+}
+
+impl BlameView {
+    pub fn new(title: String, lines: Vec<String>) -> Self {
+        BlameView {
+            title,
+            lines,
+            scroll: 0,
+        }
+    }
+
+    pub fn scroll_by(&mut self, delta: isize) {
+        self.scroll = (self.scroll as isize + delta).max(0) as usize;
+    }
+}

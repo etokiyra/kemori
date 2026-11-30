@@ -181,9 +181,9 @@ every path and the `sudo`/`secure_path` behaviour.
 ### 7. Run and test tasks
 
 **Done (0.2).** `Run Task…` in the palette lists the commands the project's
-markers imply — `cargo build`/`test`, `go build`/`test`, `make`,
-`python3 -m pytest`, `mix test` and the declared `npm` scripts (lifecycle hooks
-skipped) — and runs the chosen one in the project root on the background worker
+markers imply — `cargo build`/`test`, `go build`/`test`, the Makefile's own
+`make <target>` rules, `python3 -m pytest`, `mix test` and the declared `npm`
+scripts (lifecycle hooks skipped) — and runs the chosen one in the project root on the background worker
 with a deadline, a bounded output cap and no shell. The captured result stays in
 the bottom panel's **Output** tab with the exit verdict. `Up`/`Down` move a row
 cursor and `Enter` jumps to the `file:line[:column]` reference on the selected
@@ -222,10 +222,9 @@ the terminal — asks once per root and remembers the answer in Kemori's state
 directory; editing and language intelligence never need trust. The full
 execution plan and acceptance criteria are in [NEXT.md](NEXT.md) Phase 1.
 
-**Remaining.** Nothing in the core loop is missing. Depth work (provisioned
-debug adapters, a variable tree and watch expressions, formatter gaps, editor
-conveniences such as format on save and line-ending conversion) lives in Phase 2
-of [NEXT.md](NEXT.md).
+**Remaining.** Nothing in the core loop is missing. Phase 2 and Phase 3 of
+[NEXT.md](NEXT.md) are complete (debugging, formatters, editor conveniences and
+the full language matrix); Phase 4 is workflow and workspace depth.
 
 **Depends on:** nothing.
 
@@ -259,9 +258,8 @@ Real, but deferred; none of them is required for the core promise.
 - **Interactive diff/merge** for conflicting files.
 - **Remote development over SSH.**
 - **Debugger depth.** A real DAP client ships today (sessions, conditional and
-  log breakpoints, stack, scopes, variables, watches, stepping and attach for
-  every provisioned adapter except native/Swift). A dedicated variable tree and
-  native/Swift attach are deferred (see
+  log breakpoints, stack, scopes, variables, watches, stepping, attach and an
+  expandable variable tree). Native/Swift attach is deferred (see
   [docs/LIMITATIONS.md](docs/LIMITATIONS.md#debugging)).
 - **Highlighting engine comparison.** Measure the hand-written tokenizers
   against tree-sitter and record a recommendation in

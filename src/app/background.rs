@@ -224,6 +224,46 @@ impl App {
                 self.apply_git_diff(root, path, staged, result);
                 true
             }
+            BackgroundEvent::GitBranches { root, result } => {
+                if self.workspace.root() != root.as_path() {
+                    return false;
+                }
+                match result {
+                    Ok(branches) => self.show_branch_picker(branches),
+                    Err(message) => self.set_error(format!("Could not list branches: {message}")),
+                }
+                true
+            }
+            BackgroundEvent::GitLog { root, result } => {
+                if self.workspace.root() != root.as_path() {
+                    return false;
+                }
+                match result {
+                    Ok(commits) => self.show_git_log_picker(commits),
+                    Err(message) => self.set_error(format!("Could not read git log: {message}")),
+                }
+                true
+            }
+            BackgroundEvent::GitCommitDetails { root, hash, result } => {
+                if self.workspace.root() != root.as_path() {
+                    return false;
+                }
+                match result {
+                    Ok(text) => self.show_commit_view(&hash, &text),
+                    Err(message) => self.set_error(format!("Could not show commit: {message}")),
+                }
+                true
+            }
+            BackgroundEvent::GitBlame { root, path, result } => {
+                if self.workspace.root() != root.as_path() {
+                    return false;
+                }
+                match result {
+                    Ok(lines) => self.show_blame_view(&path, lines),
+                    Err(message) => self.set_error(format!("Could not read blame: {message}")),
+                }
+                true
+            }
             BackgroundEvent::GitPatchApplied {
                 root,
                 path,
@@ -254,6 +294,9 @@ impl App {
                 self.pending_git_op = None;
                 match result {
                     Ok(message) => {
+                        if matches!(label, "Switch branch" | "Create branch" | "Delete branch") {
+                            self.workspace.tree.refresh();
+                        }
                         self.set_status(message.clone());
                         self.push_toast(ToastKind::Success, message);
                     }

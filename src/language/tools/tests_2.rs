@@ -286,6 +286,57 @@ fn nix_tools_target_the_pinned_nixpkgs_revision() {
 }
 
 #[test]
+fn dockerfile_uses_the_npm_language_server() {
+    assert_eq!(
+        Tool::for_language(LanguageId::Dockerfile, ToolPurpose::LanguageServer),
+        Some(Tool::DockerfileLs)
+    );
+    assert_eq!(Tool::DockerfileLs.server_args(), &["--stdio"]);
+    assert_eq!(
+        Tool::DockerfileLs.install_command(),
+        Some(("npm", &["install", "-g", DOCKERFILE_LS_SPEC][..]))
+    );
+    assert_eq!(
+        Tool::for_language(LanguageId::Dockerfile, ToolPurpose::Formatter),
+        None
+    );
+}
+
+#[test]
+fn protobuf_uses_protols_and_clang_format() {
+    assert_eq!(
+        Tool::for_language(LanguageId::Protobuf, ToolPurpose::LanguageServer),
+        Some(Tool::Protols)
+    );
+    assert_eq!(
+        Tool::for_language(LanguageId::Protobuf, ToolPurpose::Formatter),
+        Some(Tool::ClangFormat)
+    );
+    assert_eq!(Tool::Protols.server_args(), &["--stdio"]);
+    assert_eq!(
+        Tool::Protols.install_command(),
+        Some((
+            "cargo",
+            &["install", "protols", "--version", PROTOLS_VERSION][..]
+        ))
+    );
+}
+
+#[test]
+fn terraform_uses_terraform_ls_and_terraform_fmt() {
+    assert_eq!(
+        Tool::for_language(LanguageId::Terraform, ToolPurpose::LanguageServer),
+        Some(Tool::TerraformLs)
+    );
+    assert_eq!(
+        Tool::for_language(LanguageId::Terraform, ToolPurpose::Formatter),
+        Some(Tool::Terraform)
+    );
+    assert_eq!(Tool::TerraformLs.server_args(), &["serve"]);
+    assert_eq!(Tool::Terraform.install_command(), None);
+}
+
+#[test]
 fn formatters_map_to_languages_and_install_safely() {
     for (language, tool) in [
         (LanguageId::JavaScript, Tool::Prettier),
@@ -306,6 +357,15 @@ fn formatters_map_to_languages_and_install_safely() {
         (LanguageId::Ruby, Tool::Rubocop),
         (LanguageId::Php, Tool::PhpCsFixer),
         (LanguageId::Java, Tool::GoogleJavaFormat),
+        (LanguageId::Kotlin, Tool::Ktlint),
+        (LanguageId::CSharp, Tool::Csharpier),
+        (LanguageId::CMake, Tool::CMakeFormat),
+        (LanguageId::Graphql, Tool::Prettier),
+        (LanguageId::Solidity, Tool::Prettier),
+        (LanguageId::Terraform, Tool::Terraform),
+        (LanguageId::Scala, Tool::Scalafmt),
+        (LanguageId::Haskell, Tool::Fourmolu),
+        (LanguageId::Julia, Tool::Jlfmt),
     ] {
         assert_eq!(
             Tool::for_language(language, ToolPurpose::Formatter),
@@ -313,10 +373,6 @@ fn formatters_map_to_languages_and_install_safely() {
             "formatter for {language:?}"
         );
     }
-    assert_eq!(
-        Tool::Prettier.install_command(),
-        Some(("npm", &["install", "-g", PRETTIER_SPEC][..]))
-    );
     assert_eq!(
         Tool::Ruff.install_command(),
         Some(("pipx", &["install", RUFF_SPEC][..]))

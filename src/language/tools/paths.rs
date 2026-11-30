@@ -13,6 +13,31 @@ pub fn npm_prefix() -> Option<PathBuf> {
     tools_dir().map(|dir| dir.join("npm"))
 }
 
+/// The `prettier-plugin-solidity` entry point inside Kemori's npm prefix.
+///
+/// Prettier only auto-loads plugins from the project's own `node_modules`, so a
+/// Kemori-installed plugin is passed explicitly with `--plugin`.
+pub fn prettier_solidity_plugin() -> Option<PathBuf> {
+    let prefix = npm_prefix()?;
+    [
+        prefix.join("lib/node_modules/prettier-plugin-solidity/dist/index.js"),
+        prefix.join("node_modules/prettier-plugin-solidity/dist/index.js"),
+    ]
+    .into_iter()
+    .find(|path| path.is_file())
+}
+
+/// The `prettier-plugin-svelte` entry point inside Kemori's npm prefix.
+pub fn prettier_svelte_plugin() -> Option<PathBuf> {
+    let prefix = npm_prefix()?;
+    [
+        prefix.join("lib/node_modules/prettier-plugin-svelte/plugin.js"),
+        prefix.join("node_modules/prettier-plugin-svelte/plugin.js"),
+    ]
+    .into_iter()
+    .find(|path| path.is_file())
+}
+
 /// Kemori's managed Python virtualenv, used to install the Python language
 /// server even when the system Python has no `pip`.
 pub fn venv_dir() -> Option<PathBuf> {

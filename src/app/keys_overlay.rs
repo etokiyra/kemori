@@ -18,6 +18,10 @@ impl App {
             self.handle_replace_preview_key(key);
             return;
         }
+        if matches!(self.overlay, Overlay::Variables) {
+            self.handle_variables_key(key);
+            return;
+        }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 
         enum Outcome {
@@ -36,6 +40,7 @@ impl App {
 
         let outcome = match &mut self.overlay {
             Overlay::None => Outcome::Nothing,
+            Overlay::Variables => Outcome::Nothing,
             Overlay::Picker(picker) => match key.code {
                 KeyCode::Esc => Outcome::Close,
                 KeyCode::Up => {
@@ -71,6 +76,14 @@ impl App {
                         Some(PickerAction::OpenPath(path)) => {
                             let staged = self.workspace.git.is_staged(&path);
                             Outcome::Run(PickerAction::ShowDiff { path, staged }, None)
+                        }
+                        _ => Outcome::Nothing,
+                    }
+                }
+                KeyCode::Char('d') if picker.title == "Branches" => {
+                    match picker.selected_item().map(|item| item.action.clone()) {
+                        Some(PickerAction::SwitchBranch(branch)) => {
+                            Outcome::Run(PickerAction::DeleteBranch(branch), None)
                         }
                         _ => Outcome::Nothing,
                     }
@@ -236,6 +249,62 @@ impl App {
             Overlay::Settings(_) => Outcome::Nothing,
             Overlay::ProjectSearch(_) => Outcome::Nothing,
             Overlay::ReplacePreview(_) => Outcome::Nothing,
+            Overlay::Blame(blame) => match key.code {
+                KeyCode::Esc | KeyCode::Char('q') => Outcome::Close,
+                KeyCode::Up => {
+                    blame.scroll_by(-1);
+                    Outcome::Nothing
+                }
+                KeyCode::Down => {
+                    blame.scroll_by(1);
+                    Outcome::Nothing
+                }
+                KeyCode::PageUp => {
+                    blame.scroll_by(-16);
+                    Outcome::Nothing
+                }
+                KeyCode::PageDown => {
+                    blame.scroll_by(16);
+                    Outcome::Nothing
+                }
+                KeyCode::Home => {
+                    blame.scroll = 0;
+                    Outcome::Nothing
+                }
+                KeyCode::End => {
+                    blame.scroll = blame.lines.len();
+                    Outcome::Nothing
+                }
+                _ => Outcome::Nothing,
+            },
+            Overlay::Commit(commit) => match key.code {
+                KeyCode::Esc | KeyCode::Char('q') => Outcome::Close,
+                KeyCode::Up => {
+                    commit.scroll_by(-1);
+                    Outcome::Nothing
+                }
+                KeyCode::Down => {
+                    commit.scroll_by(1);
+                    Outcome::Nothing
+                }
+                KeyCode::PageUp => {
+                    commit.scroll_by(-16);
+                    Outcome::Nothing
+                }
+                KeyCode::PageDown => {
+                    commit.scroll_by(16);
+                    Outcome::Nothing
+                }
+                KeyCode::Home => {
+                    commit.scroll = 0;
+                    Outcome::Nothing
+                }
+                KeyCode::End => {
+                    commit.scroll = commit.lines.len();
+                    Outcome::Nothing
+                }
+                _ => Outcome::Nothing,
+            },
             Overlay::Diff(diff) => match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => Outcome::Close,
                 KeyCode::Up => {

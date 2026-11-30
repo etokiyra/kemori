@@ -146,6 +146,17 @@ fn known_bin_dirs() -> Vec<PathBuf> {
         dirs.push(home.join(".swiftly/bin"));
         dirs.push(home.join("development/flutter/bin/cache/dart-sdk/bin"));
         dirs.push(home.join(".pub-cache/bin"));
+        // Coursier installs Metals and other JVM launchers outside `PATH` when
+        // Kemori is launched from a GUI or a non-login shell.
+        dirs.push(home.join(".local/share/coursier/bin"));
+        dirs.push(home.join("Library/Application Support/Coursier/bin"));
+        // ghcup and Cabal install HLS, GHC and Haskell formatters here, often
+        // outside a GUI-launched editor's PATH.
+        dirs.push(home.join(".ghcup/bin"));
+        dirs.push(home.join(".cabal/bin"));
+        // Julia app launchers (`jlfmt`) and juliaup-managed Julia binaries.
+        dirs.push(home.join(".julia/bin"));
+        dirs.push(home.join(".juliaup/bin"));
         // Nix profiles: `nil`, `nixfmt` and language toolchains are commonly
         // installed through them, and a GUI launch or `sudo` may not inherit the
         // shell's Nix profile on `PATH`.
@@ -193,6 +204,7 @@ fn known_bin_dirs() -> Vec<PathBuf> {
         dirs.push(tools.join("gems/bin"));
         dirs.push(tools.join("jdk/bin"));
         dirs.push(tools.join("dotnet"));
+        dirs.push(tools.join("csharpier"));
         dirs.push(tools.join("bin"));
     }
     dirs.push(PathBuf::from("/usr/local/bin"));

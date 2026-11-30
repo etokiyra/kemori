@@ -255,3 +255,211 @@ impl App {
         );
     }
 }
+
+impl App {
+    /// Load local branches and open the branch picker.
+    pub(super) fn open_branch_picker(&mut self) {
+        if !self.workspace.git.available {
+            self.set_status("Not a git repository");
+            return;
+        }
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_branches(root);
+        self.set_status("Loading branches…");
+    }
+
+    /// Build the branch picker from a completed background request.
+    pub(super) fn show_branch_picker(&mut self, mut branches: Vec<String>) {
+        let current = self.workspace.git.branch.clone();
+        branches.sort();
+        branches.dedup();
+        let mut items = vec![PickerItem::new(
+            "Create new branch…",
+            "Create a branch and switch to it",
+            PickerAction::Command(crate::commands::ids::GIT_BRANCH_CREATE),
+        )];
+        for branch in branches {
+            let is_current = current.as_deref() == Some(branch.as_str());
+            let item = if is_current {
+                PickerItem::new(
+                    branch.clone(),
+                    "current branch",
+                    PickerAction::Info(format!("Already on {branch}")),
+                )
+            } else {
+                PickerItem::new(
+                    branch.clone(),
+                    "switch branch",
+                    PickerAction::SwitchBranch(branch.clone()),
+                )
+            };
+            items.push(item);
+        }
+        let mut picker = Picker::new(
+            "Branches",
+            "Filter branches…  ·  Enter switches  ·  d deletes",
+            items,
+        );
+        picker.refilter();
+        self.overlay = Overlay::Picker(picker);
+    }
+
+    /// Prompt for a new branch name.
+    pub(super) fn open_branch_create_prompt(&mut self) {
+        if !self.workspace.git.available {
+            self.set_status("Not a git repository");
+            return;
+        }
+        self.open_prompt(PromptKind::NewBranch, "Create branch", "feature/my-change");
+    }
+
+    /// Create and switch to a new branch on the worker.
+    pub(super) fn create_branch(&mut self, name: String) {
+        if let Some(running) = self.pending_git_op {
+            self.set_status(format!("{running} is already running"));
+            return;
+        }
+        self.pending_git_op = Some("Create branch");
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_create_branch(root, name.clone());
+        self.set_status(format!("Creating branch {name}…"));
+    }
+
+    /// Switch to an existing branch on the worker.
+    pub(super) fn checkout_branch(&mut self, branch: String) {
+        if let Some(running) = self.pending_git_op {
+            self.set_status(format!("{running} is already running"));
+            return;
+        }
+        self.pending_git_op = Some("Switch branch");
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_checkout(root, branch.clone());
+        self.set_status(format!("Switching to {branch}…"));
+    }
+
+    /// Delete a local branch on the worker.
+    pub(super) fn delete_branch(&mut self, branch: String) {
+        if self.workspace.git.branch.as_deref() == Some(branch.as_str()) {
+            self.set_error("Cannot delete the current branch");
+            return;
+        }
+        if let Some(running) = self.pending_git_op {
+            self.set_status(format!("{running} is already running"));
+            return;
+        }
+        self.pending_git_op = Some("Delete branch");
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_delete_branch(root, branch.clone());
+        self.set_status(format!("Deleting branch {branch}…"));
+    }
+}
+
+impl App {
+    /// Load recent commits and open the history picker.
+    pub(super) fn open_git_log(&mut self) {
+        if !self.workspace.git.available {
+            self.set_status("Not a git repository");
+            return;
+        }
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_log(root, 80);
+        self.set_status("Loading git history…");
+    }
+
+    /// Build the history picker from a completed background request.
+    pub(super) fn show_git_log_picker(&mut self, commits: Vec<crate::git::GitCommit>) {
+        if commits.is_empty() {
+            self.set_status("No commits yet");
+            return;
+        }
+        let items = commits
+            .into_iter()
+            .map(|commit| {
+                PickerItem::new(
+                    commit.subject,
+                    format!("{} · {} · {}", commit.short, commit.author, commit.date),
+                    PickerAction::ShowCommit(commit.hash),
+                )
+            })
+            .collect();
+        let mut picker = Picker::new(
+            "Git History",
+            "Filter commits…  ·  Enter shows details",
+            items,
+        );
+        picker.refilter();
+        self.overlay = Overlay::Picker(picker);
+    }
+
+    /// Ask for one commit's details and open the read-only view when it lands.
+    pub(super) fn show_commit(&mut self, hash: String) {
+        if !self.workspace.git.available {
+            self.set_status("Not a git repository");
+            return;
+        }
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_show_commit(root, hash);
+        self.set_status("Loading commit…");
+    }
+
+    /// Open a commit's details and patch in a scrollable read-only overlay.
+    pub(super) fn show_commit_view(&mut self, hash: &str, text: &str) {
+        let short = &hash[..hash.len().min(8)];
+        self.overlay = Overlay::Commit(crate::app::overlay::CommitView::new(
+            format!("Commit {short}"),
+            text,
+        ));
+    }
+}
+
+impl App {
+    /// Annotate the active file with git blame on the worker.
+    pub(super) fn blame_active_file(&mut self) {
+        if !self.workspace.git.available {
+            self.set_status("Not a git repository");
+            return;
+        }
+        let Some(path) = self
+            .editor
+            .active_document()
+            .and_then(|doc| doc.buffer.path.clone())
+        else {
+            self.set_status("No file to blame");
+            return;
+        };
+        let root = self.workspace.root().to_path_buf();
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("file")
+            .to_string();
+        self.background.git_blame(root, path);
+        self.set_status(format!("Loading blame for {name}…"));
+    }
+
+    /// Format completed blame annotations into the read-only overlay.
+    pub(super) fn show_blame_view(&mut self, path: &Path, lines: Vec<crate::git::GitBlameLine>) {
+        if lines.is_empty() {
+            self.set_status("No blame annotations");
+            return;
+        }
+        let relative = path
+            .strip_prefix(self.workspace.root())
+            .unwrap_or(path)
+            .display()
+            .to_string();
+        let lines = lines
+            .into_iter()
+            .map(|line| {
+                format!(
+                    "{:>7}  {}  {}  {}  │ {}",
+                    line.line, line.short, line.author, line.date, line.text
+                )
+            })
+            .collect();
+        self.overlay = Overlay::Blame(crate::app::overlay::BlameView::new(
+            format!("Blame · {relative}"),
+            lines,
+        ));
+    }
+}

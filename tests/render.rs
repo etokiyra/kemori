@@ -209,6 +209,46 @@ fn renders_a_unified_diff_overlay() {
 }
 
 #[test]
+fn renders_the_variable_tree() {
+    let dir = temp_project("variable-tree");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+
+    let scope = app.debug.variable_tree.add_scope("Locals", 5);
+    app.debug
+        .variable_tree
+        .add_child(scope, "count", "3", "int", 0);
+    let object = app
+        .debug
+        .variable_tree
+        .add_child(scope, "user", "{...}", "User", 9);
+    app.debug.variable_tree.begin_fetch(object);
+    app.debug
+        .variable_tree
+        .add_child(object, "name", "Ada", "String", 0);
+    app.debug.variable_tree.mark_loaded(object);
+    app.overlay = Overlay::Variables;
+
+    let screen = draw(&mut app);
+    assert!(
+        screen.contains("Variables"),
+        "tree title missing:\n{screen}"
+    );
+    assert!(screen.contains("Locals"), "scope missing:\n{screen}");
+    assert!(screen.contains("count = 3"), "variable missing:\n{screen}");
+    assert!(
+        screen.contains("name = Ada"),
+        "expanded child missing:\n{screen}"
+    );
+    assert!(
+        screen.contains("→ expand"),
+        "tree footer missing:\n{screen}"
+    );
+
+    cleanup(&dir);
+}
+
+#[test]
 fn renders_inline_diagnostics() {
     let dir = temp_project("inline-diag");
     let file = dir.join("src/main.rs");
@@ -1313,5 +1353,58 @@ fn the_settings_screen_renders_under_every_theme() {
         );
     }
     theme::set_theme(ThemeId::Mellow);
+    cleanup(&dir);
+}
+
+#[test]
+fn renders_a_commit_details_overlay() {
+    let dir = temp_project("commit-view");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+
+    app.overlay = Overlay::Commit(kemori::app::overlay::CommitView::new(
+        "Commit abc12345".to_string(),
+        "commit abc12345\nAuthor: Kemori Test\n\n    initial history entry\n\n src/main.rs | 2 ++\n",
+    ));
+
+    let screen = draw(&mut app);
+    assert!(
+        screen.contains("Commit abc12345"),
+        "commit title missing:\n{screen}"
+    );
+    assert!(
+        screen.contains("initial history entry"),
+        "commit subject missing:\n{screen}"
+    );
+    assert!(
+        screen.contains("src/main.rs"),
+        "commit stat missing:\n{screen}"
+    );
+
+    cleanup(&dir);
+}
+
+#[test]
+fn renders_a_blame_overlay() {
+    let dir = temp_project("blame-view");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+
+    app.overlay = Overlay::Blame(kemori::app::overlay::BlameView::new(
+        "Blame · src/main.rs".to_string(),
+        vec![
+            "      1  abc12345  Kemori Test  2026-11-30  │ fn main() {".to_string(),
+            "      2  abc12345  Kemori Test  2026-11-30  │     println!(\"hi\");".to_string(),
+        ],
+    ));
+
+    let screen = draw(&mut app);
+    assert!(
+        screen.contains("Blame · src/main.rs"),
+        "title missing:\n{screen}"
+    );
+    assert!(screen.contains("Kemori Test"), "author missing:\n{screen}");
+    assert!(screen.contains("fn main"), "line text missing:\n{screen}");
+
     cleanup(&dir);
 }

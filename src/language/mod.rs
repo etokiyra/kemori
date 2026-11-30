@@ -11,6 +11,8 @@
 
 pub mod asm;
 pub mod c;
+pub mod clojure;
+pub mod cmake;
 pub mod completion;
 pub mod csharp;
 pub mod css;
@@ -18,35 +20,53 @@ pub mod dart;
 pub mod data;
 pub mod detection;
 pub mod diagnostics;
+pub mod diff;
+pub mod dockerfile;
 pub mod elixir;
+pub mod env;
+pub mod erlang;
 pub mod format;
 pub mod go;
+pub mod graphql;
+pub mod haskell;
 pub mod hover;
 pub mod html;
 pub mod id;
+pub mod ini;
 pub mod java;
 pub mod json;
+pub mod julia;
 pub mod kotlin;
 pub mod lsp;
 pub mod lua;
+pub mod makefile;
 pub mod markdown;
 pub mod nix;
 pub mod perl;
 pub mod php;
+pub mod protobuf;
 pub mod provider;
 pub mod python;
+pub mod r;
 pub mod ruby;
 pub mod rust;
+pub mod scala;
 pub mod setup;
 pub mod shell;
+pub mod solidity;
 pub mod sql;
 pub mod support;
+pub mod svelte;
 pub mod swift;
 pub mod symbols;
+pub mod terraform;
 pub mod toml;
 pub mod tools;
+pub mod vue;
 pub mod web;
+pub mod xml;
 pub mod yaml;
+pub mod zig;
 
 use std::path::{Path, PathBuf};
 
@@ -109,6 +129,30 @@ impl LanguageService {
         })
     }
 
+    /// Resolve a path to a language for the cheap project scan.
+    ///
+    /// Extensions are tried first. A provider may opt in to matching its file
+    /// names as well (Dockerfile does, because the common name has no extension);
+    /// the default is extension-only so configuration files do not add an
+    /// incidental language to every project.
+    pub fn language_for_path(&self, path: &Path) -> Option<LanguageId> {
+        if let Some(extension) = path.extension().and_then(|extension| extension.to_str())
+            && let Some(language) = self.language_for_extension(extension)
+        {
+            return Some(language);
+        }
+        let name = path.file_name()?.to_str()?;
+        self.registry.iter().find_map(|provider| {
+            (provider.scan_by_file_name()
+                && provider
+                    .descriptor()
+                    .file_names
+                    .iter()
+                    .any(|candidate| candidate.eq_ignore_ascii_case(name)))
+            .then(|| provider.id())
+        })
+    }
+
     /// Detect the languages present in a project by file extension.
     ///
     /// Uses the same bounded, `.gitignore`-aware walk as quick open, so it skips
@@ -119,10 +163,7 @@ impl LanguageService {
     pub fn detect_project_languages(&self, root: &Path, limit: usize) -> Vec<LanguageId> {
         let mut seen: Vec<LanguageId> = Vec::new();
         for path in crate::filesystem::collect_files(root, limit) {
-            let Some(extension) = path.extension().and_then(|extension| extension.to_str()) else {
-                continue;
-            };
-            let Some(language) = self.language_for_extension(extension) else {
+            let Some(language) = self.language_for_path(&path) else {
                 continue;
             };
             if language != LanguageId::Unknown && !seen.contains(&language) {
@@ -159,10 +200,7 @@ impl LanguageService {
             if skip.iter().any(|open| open == &path) {
                 continue;
             }
-            let Some(extension) = path.extension().and_then(|extension| extension.to_str()) else {
-                continue;
-            };
-            let Some(language) = self.language_for_extension(extension) else {
+            let Some(language) = self.language_for_path(&path) else {
                 continue;
             };
             let provider = self.provider(language);
@@ -311,6 +349,35 @@ mod tests {
             skipped.is_empty(),
             "open files are left to their live state"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_bare_dockerfile_is_detected_by_name_in_project_scans() {
+        let dir = temp_dir("dockerfile");
+        fs::write(dir.join("Dockerfile"), "RUN echo hi\n").unwrap();
+        let service = LanguageService::builtin();
+        assert_eq!(
+            service.detect_project_languages(&dir, 100),
+            vec![LanguageId::Dockerfile]
+        );
+        let found = service.project_diagnostics(&dir, &[], 100, 100);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].path.ends_with("Dockerfile"));
+        assert!(!found[0].diagnostics.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_bare_makefile_is_detected_by_name_in_project_scans() {
+        let dir = temp_dir("makefile");
+        fs::write(dir.join("GNUmakefile"), "all:\n\ttrue\n").unwrap();
+        let service = LanguageService::builtin();
+        assert_eq!(
+            service.detect_project_languages(&dir, 100),
+            vec![LanguageId::Makefile]
+        );
+        assert!(service.project_diagnostics(&dir, &[], 100, 100).is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 

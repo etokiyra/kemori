@@ -61,6 +61,8 @@ pub struct Variable {
     pub name: String,
     pub value: String,
     pub kind: String,
+    /// The handle to pass to `variables` for this variable's children.
+    pub variables_reference: i64,
 }
 
 /// Something the app consumes from a running adapter.
@@ -778,6 +780,10 @@ pub fn parse_variables(body: &Value) -> Vec<Variable> {
                         .and_then(Value::as_str)
                         .unwrap_or("")
                         .to_string(),
+                    variables_reference: variable
+                        .get("variablesReference")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0),
                 })
                 .collect()
         })

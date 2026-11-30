@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+mod blame;
+pub use blame::{GitBlameLine, blame};
+
 /// The status of a single file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GitFileStatus {
@@ -550,21 +553,79 @@ pub fn fetch(root: &Path) -> Result<String, String> {
 
 /// List local branches.
 pub fn branches(root: &Path) -> Vec<String> {
-    let Some(output) = run(root, &["branch", "--format=%(refname:short)"]) else {
-        return Vec::new();
-    };
-    output
+    branches_checked(root).unwrap_or_default()
+}
+
+/// List local branches, surfacing a git failure.
+pub fn branches_checked(root: &Path) -> Result<Vec<String>, String> {
+    let output = run_checked(root, &["branch", "--format=%(refname:short)"])?;
+    Ok(output
         .lines()
         .map(|line| line.trim().to_string())
         .filter(|s| !s.is_empty())
-        .collect()
+        .collect())
+}
+
+/// Whether `name` is a safe short branch name to pass to git.
+///
+/// Rejecting a leading `-` prevents a branch name from being interpreted as a
+/// command-line option; the remaining checks catch the characters git itself
+/// forbids in refs.
+pub fn valid_branch_name(name: &str) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Branch name cannot be empty".to_string());
+    }
+    if name.starts_with('-') {
+        return Err("Branch name cannot start with `-`".to_string());
+    }
+    if name.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("Branch name cannot contain whitespace".to_string());
+    }
+    if name.contains("..")
+        || name.contains("@{")
+        || name.ends_with('.')
+        || name.ends_with('/')
+        || name.ends_with(".lock")
+        || name
+            .chars()
+            .any(|c| matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\'))
+    {
+        return Err("That is not a valid git branch name".to_string());
+    }
+    Ok(())
+}
+
+/// Create and switch to a new branch.
+pub fn create_branch(root: &Path, name: &str) -> Result<String, String> {
+    valid_branch_name(name)?;
+    run_checked(root, &["checkout", "-b", name]).map(|out| {
+        if out.is_empty() {
+            format!("Created and switched to {name}")
+        } else {
+            out
+        }
+    })
 }
 
 /// Switch to an existing branch.
 pub fn checkout(root: &Path, branch: &str) -> Result<String, String> {
+    valid_branch_name(branch)?;
     run_checked(root, &["checkout", branch]).map(|out| {
         if out.is_empty() {
             format!("Switched to {branch}")
+        } else {
+            out
+        }
+    })
+}
+
+/// Delete a local branch.
+pub fn delete_branch(root: &Path, branch: &str) -> Result<String, String> {
+    valid_branch_name(branch)?;
+    run_checked(root, &["branch", "-d", branch]).map(|out| {
+        if out.is_empty() {
+            format!("Deleted {branch}")
         } else {
             out
         }
@@ -599,3 +660,97 @@ fn parse_status(code: &str) -> GitFileStatus {
 
 #[cfg(test)]
 mod tests;
+
+/// One commit in the history picker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitCommit {
+    pub hash: String,
+    pub short: String,
+    pub author: String,
+    pub date: String,
+    pub subject: String,
+}
+
+/// Recent commits, newest first.
+pub fn log(root: &Path, limit: usize) -> Result<Vec<GitCommit>, String> {
+    let limit = limit.clamp(1, 200);
+    let format = "--format=%H%x1f%h%x1f%an%x1f%ad%x1f%s%x1e";
+    let max = format!("--max-count={limit}");
+    let output = run_captured_checked(
+        root,
+        &["log", "--no-color", "--date=short", format, &max],
+        2 * 1024 * 1024,
+    )?;
+    let mut commits = Vec::new();
+    for record in output.split('\x1e') {
+        let record = record.trim();
+        if record.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = record.split('\x1f').collect();
+        if fields.len() < 5 {
+            continue;
+        }
+        commits.push(GitCommit {
+            hash: fields[0].to_string(),
+            short: fields[1].to_string(),
+            author: fields[2].to_string(),
+            date: fields[3].to_string(),
+            subject: fields[4].to_string(),
+        });
+    }
+    Ok(commits)
+}
+
+/// The full readable details and patch for one commit.
+pub fn show_commit(root: &Path, hash: &str) -> Result<String, String> {
+    if hash.is_empty() || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Invalid commit hash".to_string());
+    }
+    run_captured_checked(
+        root,
+        &[
+            "show",
+            "--no-color",
+            "--date=short",
+            "--stat",
+            "--patch",
+            "--decorate=short",
+            hash,
+        ],
+        4 * 1024 * 1024,
+    )
+}
+
+/// Run git with bounded captured output, surfacing the first stderr line.
+fn run_captured_checked(dir: &Path, args: &[&str], max_output: usize) -> Result<String, String> {
+    use std::process::Stdio;
+
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|err| err.to_string())?;
+    let captured = crate::process::wait_captured(&mut child, Duration::from_secs(30), max_output)
+        .map_err(|err| err.to_string())?;
+    if captured
+        .status
+        .map(|status| status.success())
+        .unwrap_or(false)
+    {
+        return Ok(String::from_utf8_lossy(&captured.stdout)
+            .trim_end()
+            .to_string());
+    }
+    let stderr = String::from_utf8_lossy(&captured.stderr);
+    Err(stderr
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("git command failed")
+        .trim()
+        .to_string())
+}

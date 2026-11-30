@@ -646,6 +646,9 @@ fn known_bin_dirs_cover_common_toolchains() {
         ".asdf/shims",
         "perl5/bin",
         "development/flutter/bin/cache/dart-sdk/bin",
+        ".local/share/coursier/bin",
+        ".ghcup/bin",
+        ".cabal/bin",
     ] {
         assert!(
             dirs.iter().any(|dir| dir.ends_with(suffix)),

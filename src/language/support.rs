@@ -33,6 +33,26 @@ pub fn class(language: LanguageId) -> &'static str {
             "Offline only"
         }
         LanguageId::Assembly | LanguageId::Elixir | LanguageId::Swift => "Platform-limited",
+        LanguageId::Dockerfile => "Complete",
+        LanguageId::Makefile => "Offline only",
+        LanguageId::CMake => "Complete (prerequisite)",
+        LanguageId::Xml => "Complete (prerequisite)",
+        LanguageId::Ini => "Offline only",
+        LanguageId::Env => "Offline only",
+        LanguageId::Graphql => "Offline only",
+        LanguageId::Protobuf => "Complete (prerequisite)",
+        LanguageId::Solidity => "Complete",
+        LanguageId::Diff => "Offline only",
+        LanguageId::Zig => "Complete (prerequisite)",
+        LanguageId::Terraform => "Complete (prerequisite)",
+        LanguageId::R => "Complete (prerequisite)",
+        LanguageId::Scala => "Complete (prerequisite)",
+        LanguageId::Haskell => "Complete (prerequisite)",
+        LanguageId::Julia => "Complete (prerequisite)",
+        LanguageId::Clojure => "Complete (prerequisite)",
+        LanguageId::Erlang => "Complete",
+        LanguageId::Vue => "Complete",
+        LanguageId::Svelte => "Complete",
         LanguageId::Unknown => "—",
     }
 }

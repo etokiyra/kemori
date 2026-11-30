@@ -257,13 +257,33 @@ status — is [docs/LANGUAGE-SUPPORT.md](docs/LANGUAGE-SUPPORT.md).
 | JavaScript | built-in | `prettier` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `typescript-language-server` | managed Node.js |
 | C | built-in | `clang-format` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `clangd` | self-contained bundle (glibc/macOS); `clang-format` needs LLVM |
 | C++ | built-in | `clang-format` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `clangd` | self-contained bundle (glibc/macOS); `clang-format` needs LLVM |
-| Java | built-in | LSP | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `jdtls` | managed JDK 25 + Eclipse JDT (needs `python3`) |
-| C# | built-in | LSP | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `OmniSharp` | managed .NET SDK |
+| Java | built-in | `google-java-format` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `jdtls` | managed JDK 25 + Eclipse JDT + provisioned formatter (needs `python3`) |
+| C# | built-in | `csharpier` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `OmniSharp` | managed .NET SDK + provisioned formatter |
 | PHP | built-in | `php-cs-fixer` | built-in | built-in | built-in | built-in | built-in | LSP | `phpactor` | `phpactor.phar` + provisioned `php-cs-fixer` (needs PHP) |
-| Kotlin | built-in | LSP | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `kotlin-language-server` | managed JDK 21 + pinned server |
+| Kotlin | built-in | `ktlint` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `kotlin-language-server` | managed JDK 21 + pinned server + provisioned formatter |
 | HTML | built-in | `prettier` | built-in + LSP | built-in (ids) | built-in | built-in | LSP | LSP | `vscode-html-language-server` | managed Node.js |
 | CSS | built-in | `prettier` | built-in + LSP | built-in (selectors) | built-in | built-in | LSP | LSP | `vscode-css-language-server` | managed Node.js |
-| Lua | built-in | LSP | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `lua-language-server` | self-contained archive |
+| Dockerfile | built-in | LSP | built-in + LSP | built-in (stages) | built-in + LSP | built-in + LSP | LSP | LSP | `dockerfile-language-server` | managed Node.js |
+| Makefile | built-in | — | built-in | built-in (targets) | built-in | built-in | — | — | — | offline only; `make <target>` tasks |
+| CMake | built-in | `cmake-format` | built-in + LSP | built-in (functions/targets) | built-in + LSP | built-in + LSP | LSP | LSP | `neocmakelsp` | cargo install with managed Rust + provisioned formatter (needs `python3`; `cmake` for tasks) |
+| XML | built-in | `xmllint` | built-in + LSP | built-in (id/name) | built-in + LSP | built-in + LSP | LSP | LSP | `lemminx` | native server download + system `xmllint` |
+| INI | built-in | — | built-in | built-in (sections/keys) | built-in | built-in | — | — | — | offline only |
+| Env | built-in | — | built-in | built-in (keys) | built-in (keys only) | built-in | — | — | — | offline only; values stay out of analysis surfaces |
+| GraphQL | built-in | `prettier` | built-in | built-in (types/operations) | built-in | built-in | — | — | — | offline only + Prettier; the official server needs a graphql-config |
+| Protobuf | built-in | `clang-format` | built-in + LSP | built-in (messages/enums/services) | built-in + LSP | built-in + LSP | LSP | LSP | `protols` | cargo install + `clang-format` (LLVM) |
+| Solidity | built-in | `prettier` | built-in + LSP | built-in (contracts/functions) | built-in + LSP | built-in + LSP | LSP | LSP | `nomicfoundation-solidity-language-server` | managed Node.js + Prettier Solidity plugin |
+| Diff | built-in | — | built-in | built-in (files/hunks) | built-in | built-in | — | — | — | offline only |
+| Zig | built-in | `zig fmt` | built-in + LSP | built-in (functions/types) | built-in + LSP | built-in + LSP | LSP | LSP | `zls` | native zls download + Zig toolchain for `zig fmt`/tasks |
+| Terraform | built-in | `terraform fmt` | built-in + LSP | built-in (resources/variables/modules) | built-in + LSP | built-in + LSP | LSP | LSP | `terraform-ls` | `go install` via managed Go + Terraform CLI for `fmt`/tasks |
+| R | built-in | — | built-in + LSP | built-in (assignments/classes) | built-in + LSP | built-in + LSP | LSP | LSP | `languageserver` | needs system R; install the `languageserver` package yourself |
+| Scala | built-in | `scalafmt` | built-in + LSP | built-in (classes/traits/objects/defs) | built-in + LSP | built-in + LSP | LSP | LSP | `metals` | pinned native scalafmt download + discovered Metals (user-provided JVM/Coursier stack) |
+| Haskell | built-in | `fourmolu` | built-in + LSP | built-in (modules/data/classes/functions) | built-in + LSP | built-in + LSP | LSP | LSP | `haskell-language-server` | pinned native fourmolu download + discovered HLS (user-provided GHC/cabal/stack) |
+| Julia | built-in | `jlfmt` | built-in + LSP | built-in (modules/types/functions) | built-in + LSP | built-in + LSP | LSP | LSP | `LanguageServer.jl` | discovered Julia + LanguageServer.jl; jlfmt from the JuliaFormatter CLI app |
+| Clojure | built-in | `cljfmt` | built-in + LSP | built-in (namespaces/defs/protocols) | built-in + LSP | built-in + LSP | LSP | LSP | `clojure-lsp` | pinned native clojure-lsp; pinned cljfmt where published (macOS x86_64 needs a system install) |
+| Erlang | built-in | `efmt` | built-in + LSP | built-in (modules/records/types/functions) | built-in + LSP | built-in + LSP | LSP | LSP | `elp` | pinned native ELP and efmt downloads |
+| Vue | built-in | `prettier` | built-in + LSP | built-in (template ids/script declarations) | built-in + LSP | built-in + LSP | LSP | LSP | `vue-language-server` | managed Node.js + provisioned Volar and Prettier |
+| Svelte | built-in | `prettier` | built-in + LSP | built-in (template ids/script declarations) | built-in + LSP | built-in + LSP | LSP | LSP | `svelteserver` | managed Node.js + provisioned Svelte LS and Prettier Svelte plugin |
+| Lua | built-in | `stylua` | built-in + LSP | built-in | built-in + LSP | built-in + LSP | built-in + LSP | LSP | `lua-language-server` | self-contained archive + provisioned formatter |
 | Ruby | built-in | `rubocop` | built-in | built-in | built-in | built-in | built-in | LSP | `solargraph` | isolated gem home + provisioned `rubocop` (needs Ruby) |
 | SQL | built-in | `sqlfluff` | built-in | built-in | built-in | built-in | built-in | LSP | `sqls` | `go install` via managed Go + provisioned `sqlfluff` |
 | Perl | built-in | `perltidy` | built-in | built-in | built-in | built-in | built-in | LSP | `PLS` (fallback `Perl::LanguageServer`) | checksum-verified `cpanm` + `local::lib` (needs Perl) |
@@ -297,7 +317,10 @@ The editor is the heart of Kemori, and it is built for real projects.
   create/rename/delete/duplicate/copy, git branch and per-file status, a
   changed-files list (`Ctrl+Shift+G`) where `Space` stages or unstages the
   selected file and `d` opens its diff, a colour-coded **diff panel** (also
-  **Diff File** in the palette), and a **Commit Changes…** flow.
+  **Diff File** in the palette), a **Commit Changes…** flow, a **Switch
+  Branch…** picker with branch creation and `d` deletion, a **Git History…**
+  picker with read-only commit details and patches, and a read-only **Show
+  Blame** view.
 - A **split editor** (`Alt+V`): view two files side by side, with `Alt+O`
   moving focus between the panes. The focused pane owns the cursor and the
   active tab.
@@ -390,8 +413,9 @@ The editor is the heart of Kemori, and it is built for real projects.
 - **A real debugger.** **Start Debugging** speaks the Debug Adapter Protocol,
   sends the breakpoints of every open file and follows the stopped program:
   stack frames, scopes, variables and watch values land in **Debug Console**,
-  `F5` continues, `F10`/`F11`/`Shift+F11` step over/into/out, `Shift+F5` stops,
-  and the palette jumps to a stack frame, lists variables and adds watches.
+  **Debug: Variables…** opens an expandable tree (nested objects load on
+  demand), `F5` continues, `F10`/`F11`/`Shift+F11` step over/into/out,
+  `Shift+F5` stops, and the palette jumps to a stack frame and adds watches.
   Breakpoints can carry a condition or become logpoints (a diamond in the
   gutter). Python uses a provisioned `debugpy`; Go uses a provisioned `dlv` over
   its TCP DAP socket; JS/TS use the provisioned `js-debug` bundle with managed

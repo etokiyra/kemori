@@ -33,6 +33,11 @@ pub fn launch_env(tool: Tool) -> Vec<(String, String)> {
         | Tool::TypeScriptLs
         | Tool::HtmlLs
         | Tool::CssLs
+        | Tool::DockerfileLs
+        | Tool::SolidityLs
+        | Tool::VueLs
+        | Tool::SvelteLs
+        | Tool::Prettier
         | Tool::JsDebug
         | Tool::PhpDebug => {
             if let Some(node) = node_bin_dir() {
@@ -93,6 +98,36 @@ pub fn launch_env(tool: Tool) -> Vec<(String, String)> {
                 env.push(("GEM_HOME".to_string(), gems.clone()));
                 env.push(("GEM_PATH".to_string(), gems.clone()));
                 env.push(("PATH".to_string(), prepend_path(&format!("{gems}/bin"))));
+            }
+        }
+        // ktlint is a shell launcher with an appended jar and needs `java`;
+        // prefer the managed JDK when one is present.
+        Tool::Ktlint => {
+            let jdk = kotlin_jdk_dir()
+                .filter(|dir| dir.is_dir())
+                .or_else(|| jdk_dir().filter(|dir| dir.is_dir()));
+            if let Some(dir) = jdk {
+                env.push((
+                    "PATH".to_string(),
+                    prepend_path(&dir.join("bin").to_string_lossy()),
+                ));
+            }
+        }
+        // CSharpier is a .NET tool: its apphost needs the managed runtime and
+        // the tool directory on `PATH`.
+        Tool::Csharpier => {
+            if let Some(dir) = dotnet_dir().filter(|dir| dir.is_dir()) {
+                env.push((
+                    "DOTNET_ROOT".to_string(),
+                    dir.to_string_lossy().into_owned(),
+                ));
+                env.push(("PATH".to_string(), prepend_path(&dir.to_string_lossy())));
+            }
+            if let Some(tools) = tools_dir() {
+                env.push((
+                    "PATH".to_string(),
+                    prepend_path(&tools.join("csharpier").to_string_lossy()),
+                ));
             }
         }
         // `phpactor`'s phar runs through `#!/usr/bin/env php`; put the managed

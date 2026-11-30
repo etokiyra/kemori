@@ -31,6 +31,13 @@ pub enum ProjectKind {
     Swift,
     Perl,
     Nix,
+    Zig,
+    R,
+    Scala,
+    Haskell,
+    Julia,
+    Clojure,
+    Erlang,
     Generic,
 }
 
@@ -63,6 +70,23 @@ pub const KNOWN_MARKERS: &[(&str, ProjectKind)] = &[
     ("flake.nix", ProjectKind::Nix),
     ("default.nix", ProjectKind::Nix),
     ("shell.nix", ProjectKind::Nix),
+    ("build.zig", ProjectKind::Zig),
+    ("DESCRIPTION", ProjectKind::R),
+    ("build.sbt", ProjectKind::Scala),
+    ("build.sc", ProjectKind::Scala),
+    ("stack.yaml", ProjectKind::Haskell),
+    ("cabal.project", ProjectKind::Haskell),
+    ("package.yaml", ProjectKind::Haskell),
+    ("hie.yaml", ProjectKind::Haskell),
+    ("Project.toml", ProjectKind::Julia),
+    ("JuliaProject.toml", ProjectKind::Julia),
+    ("deps.edn", ProjectKind::Clojure),
+    ("project.clj", ProjectKind::Clojure),
+    ("shadow-cljs.edn", ProjectKind::Clojure),
+    ("bb.edn", ProjectKind::Clojure),
+    ("rebar.config", ProjectKind::Erlang),
+    ("erlang.mk", ProjectKind::Erlang),
+    ("Emakefile", ProjectKind::Erlang),
 ];
 
 /// Markers identified by a file-name suffix rather than an exact name, which
@@ -70,6 +94,8 @@ pub const KNOWN_MARKERS: &[(&str, ProjectKind)] = &[
 pub const KNOWN_SUFFIX_MARKERS: &[(&str, ProjectKind)] = &[
     (".csproj", ProjectKind::CSharp),
     (".sln", ProjectKind::CSharp),
+    (".Rproj", ProjectKind::R),
+    (".cabal", ProjectKind::Haskell),
 ];
 
 impl ProjectKind {
@@ -89,6 +115,13 @@ impl ProjectKind {
             ProjectKind::Swift => "Swift",
             ProjectKind::Perl => "Perl",
             ProjectKind::Nix => "Nix",
+            ProjectKind::Zig => "Zig",
+            ProjectKind::R => "R",
+            ProjectKind::Scala => "Scala",
+            ProjectKind::Haskell => "Haskell",
+            ProjectKind::Julia => "Julia",
+            ProjectKind::Clojure => "Clojure",
+            ProjectKind::Erlang => "Erlang",
             ProjectKind::Generic => "Workspace",
         }
     }
@@ -109,6 +142,13 @@ impl ProjectKind {
             ProjectKind::Swift => LanguageId::Swift,
             ProjectKind::Perl => LanguageId::Perl,
             ProjectKind::Nix => LanguageId::Nix,
+            ProjectKind::Zig => LanguageId::Zig,
+            ProjectKind::R => LanguageId::R,
+            ProjectKind::Scala => LanguageId::Scala,
+            ProjectKind::Haskell => LanguageId::Haskell,
+            ProjectKind::Julia => LanguageId::Julia,
+            ProjectKind::Clojure => LanguageId::Clojure,
+            ProjectKind::Erlang => LanguageId::Erlang,
             ProjectKind::Generic => LanguageId::Unknown,
         }
     }
@@ -369,6 +409,12 @@ mod tests {
             ("cpanfile", ProjectKind::Perl),
             ("flake.nix", ProjectKind::Nix),
             ("default.nix", ProjectKind::Nix),
+            ("DESCRIPTION", ProjectKind::R),
+            ("build.sbt", ProjectKind::Scala),
+            ("stack.yaml", ProjectKind::Haskell),
+            ("Project.toml", ProjectKind::Julia),
+            ("deps.edn", ProjectKind::Clojure),
+            ("rebar.config", ProjectKind::Erlang),
         ] {
             let dir = std::env::temp_dir().join(format!(
                 "kemori-proj-{}-{}",
@@ -381,6 +427,16 @@ mod tests {
             assert_eq!(Project::detect(&dir).kind, kind, "marker {marker}");
             fs::remove_dir_all(&dir).ok();
         }
+    }
+
+    #[test]
+    fn detects_a_haskell_cabal_package() {
+        let dir = std::env::temp_dir().join(format!("kemori-proj-cabal-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("example.cabal"), "name: example\n").unwrap();
+        assert_eq!(Project::detect(&dir).kind, ProjectKind::Haskell);
+        fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

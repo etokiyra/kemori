@@ -15,7 +15,7 @@ use crate::app::overlay::{
     CompletionState, DiffLineKind, DiffState, DirEntryKind, DirPicker, Help, HoverState,
     NewProject, NewProjectStep, Picker, Prompt, ReplacePreview, Search, SearchField,
 };
-use crate::app::{SETTINGS_ROWS, SettingsRow, SettingsState, Toast, ToastKind};
+use crate::app::{SETTINGS_ROWS, SettingsRow, SettingsState, Toast, ToastKind, VariableTree};
 use crate::commands::CommandRegistry;
 use crate::project::create;
 use crate::settings::Settings;
@@ -24,9 +24,11 @@ use crate::ui::{art, centered, theme};
 include!("overlay_popups.rs");
 include!("overlay_help.rs");
 include!("overlay_diff.rs");
+include!("overlay_commit.rs");
 include!("overlay_replace.rs");
 include!("overlay_search.rs");
 include!("overlay_project.rs");
+include!("overlay_variables.rs");
 
 /// Render a filterable list (command palette / quick open).
 pub fn render_picker(frame: &mut Frame, area: Rect, picker: &Picker) {

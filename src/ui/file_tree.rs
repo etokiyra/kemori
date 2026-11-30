@@ -279,6 +279,21 @@ fn file_icon(name: &str) -> &'static str {
         return "·";
     }
     let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    if matches!(
+        name.to_ascii_lowercase().as_str(),
+        "dockerfile" | "containerfile"
+    ) {
+        return "D";
+    }
+    if matches!(
+        name.to_ascii_lowercase().as_str(),
+        "makefile" | "gnumakefile"
+    ) {
+        return "M";
+    }
+    if name.eq_ignore_ascii_case("CMakeLists.txt") {
+        return "C";
+    }
     match ext.as_str() {
         "rs" => "R",
         "go" => "G",
@@ -301,6 +316,8 @@ fn file_icon(name: &str) -> &'static str {
         "nix" => "N",
         "html" | "htm" => "H",
         "css" => "C",
+        "cmake" => "C",
+        "xml" | "xsd" | "xsl" | "xslt" | "svg" => "X",
         "md" => "M",
         "json" => "{",
         "toml" => "T",
@@ -344,7 +361,10 @@ mod tests {
         crate::ui::theme::set_color_depth(crate::ui::theme::ColorDepth::Full);
         assert_eq!(file_icon("main.rs"), "R");
         assert_eq!(file_icon("app.tsx"), "T");
-        assert_eq!(file_icon("Makefile"), "·");
+        assert_eq!(file_icon("Makefile"), "M");
+        assert_eq!(file_icon("Dockerfile"), "D");
+        assert_eq!(file_icon("CMakeLists.txt"), "C");
+        assert_eq!(file_icon("pom.xml"), "X");
         assert_eq!(file_icon("unknown.zzz"), "·");
     }
 }

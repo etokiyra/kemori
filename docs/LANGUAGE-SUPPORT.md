@@ -46,13 +46,13 @@ Built-in provider capabilities, verified from each provider's `capabilities()`:
 | **JavaScript** | highlight, diagnostics, symbols, completion, hover, navigation, format | `typescript-language-server` | none (managed Node.js) | Linux, macOS | Complete |
 | **C** | highlight, diagnostics, symbols, completion, hover, navigation, format | `clangd` | `clang-format` (LLVM) for formatting only | glibc Linux, macOS — **not musl** | Complete (prerequisite) |
 | **C++** | highlight, diagnostics, symbols, completion, hover, navigation, format | `clangd` | `clang-format` (LLVM) for formatting only | glibc Linux, macOS — **not musl** | Complete (prerequisite) |
-| **Java** | highlight, diagnostics, symbols, completion, hover, navigation | `jdtls` (rename, code actions, LSP format) | `python3` (jdtls launcher) | Linux, macOS | Complete (prerequisite) |
-| **C#** | highlight, diagnostics, symbols, completion, hover, navigation | `OmniSharp` (rename, code actions, LSP format) | none (managed .NET SDK) | Linux, macOS | Complete |
+| **Java** | highlight, diagnostics, symbols, completion, hover, navigation, format | `jdtls` (rename, code actions, LSP format) | `python3` (jdtls launcher; Kemori provisions `google-java-format`) | Linux, macOS | Complete (prerequisite) |
+| **C#** | highlight, diagnostics, symbols, completion, hover, navigation, format | `OmniSharp` (rename, code actions, LSP format) | none (managed .NET SDK; Kemori provisions `csharpier`) | Linux, macOS | Complete |
 | **PHP** | highlight, diagnostics, symbols, completion, hover, navigation, format | `phpactor` (rename, code actions) | `php` (Kemori provisions `php-cs-fixer`) | wherever `php` runs | Complete (prerequisite) |
-| **Kotlin** | highlight, diagnostics, symbols, completion, hover, navigation | `kotlin-language-server` (rename, code actions, LSP format) | none (managed JDK 21) | Linux, macOS | Complete |
+| **Kotlin** | highlight, diagnostics, symbols, completion, hover, navigation, format | `kotlin-language-server` (rename, code actions, LSP format) | none (managed JDK 21; Kemori provisions `ktlint`) | Linux, macOS | Complete |
 | **HTML** | highlight, diagnostics, symbols, completion, hover, format | `vscode-html-language-server` (navigation, rename) | none (managed Node.js) | Linux, macOS | Complete |
 | **CSS** | highlight, diagnostics, symbols, completion, hover, format | `vscode-css-language-server` (navigation, rename) | none (managed Node.js) | Linux, macOS | Complete |
-| **Lua** | highlight, diagnostics, symbols, completion, hover, navigation | `lua-language-server` (rename, code actions, LSP format) | none | Linux, macOS | Complete |
+| **Lua** | highlight, diagnostics, symbols, completion, hover, navigation, format | `lua-language-server` (rename, code actions, LSP format) | none (Kemori provisions `stylua`) | Linux, macOS | Complete |
 | **Ruby** | highlight, diagnostics, symbols, completion, hover, navigation, format | `solargraph` (rename, code actions) | `ruby` + `gem` (Kemori provisions `rubocop`) | wherever Ruby runs | Complete (prerequisite) |
 | **SQL** | highlight, diagnostics, symbols, completion, hover, navigation, format | `sqls` (rename) | none (managed Go; Kemori provisions `sqlfluff` with `python3`) | Linux glibc/musl, macOS x86_64/arm64 | Complete |
 | **Assembly** | highlight, symbols, completion, hover, navigation | `asm-lsp` | none (prebuilt) or `cargo`/`rustup` | Linux x86_64 (glibc), macOS x86_64/arm64; `cargo` elsewhere | Platform-limited |
@@ -60,6 +60,26 @@ Built-in provider capabilities, verified from each provider's `capabilities()`:
 | **Dart** | highlight, diagnostics, symbols, completion, hover, navigation, format | `dart language-server` | none (managed Dart SDK) | Linux, macOS | Complete |
 | **Elixir** | highlight, diagnostics, symbols, completion, hover, navigation, format | `ElixirLS` | none (managed OTP + Elixir) | **Linux only** | Platform-limited |
 | **Swift** | highlight, diagnostics, symbols, completion, hover, navigation, format | `sourcekit-lsp` | none (managed toolchain) | glibc Linux (native or portable UBI10); discovery elsewhere | Platform-limited |
+| **Dockerfile** | highlight, diagnostics, symbols, completion, hover | `docker-langserver` (format, definition, references, rename) | none (managed Node.js) | Linux, macOS | Complete |
+| **Makefile** | highlight, diagnostics, symbols, completion, hover | — | none (`make` runs project tasks) | all | Offline only |
+| **CMake** | highlight, diagnostics, symbols, completion, hover, format | `neocmakelsp` (definition, references, rename, format) | none for the server (Kemori installs `neocmakelsp` with cargo); `python3` for the formatter | Linux, macOS | Complete (prerequisite) |
+| **XML** | highlight, diagnostics, symbols, completion, hover, format | `lemminx` (definition, references, rename) | none for the server; `xmllint` (libxml2) for formatting | glibc Linux, macOS x86_64/arm64 | Complete (prerequisite) |
+| **INI** | highlight, diagnostics, symbols, completion, hover | — | none | all | Offline only |
+| **Env** | highlight, diagnostics, symbols, completion, hover | — | none | all | Offline only |
+| **GraphQL** | highlight, diagnostics, symbols, completion, hover, format | — | none (Prettier formats; the official server needs a graphql-config) | all | Offline only |
+| **Protobuf** | highlight, diagnostics, symbols, completion, hover, format | `protols` (definition, references, rename, format) | none for the server (Kemori installs `protols` with cargo); `clang-format` (LLVM) for formatting | Linux, macOS | Complete (prerequisite) |
+| **Solidity** | highlight, diagnostics, symbols, completion, hover, format | `nomicfoundation-solidity-language-server` (definition, references, rename) | none (managed Node.js; Prettier includes the Solidity plugin) | Linux, macOS | Complete |
+| **Diff** | highlight, diagnostics, symbols, completion, hover | — | none | all | Offline only |
+| **Zig** | highlight, diagnostics, symbols, completion, hover, format | `zls` (definition, references, rename) | none for the server (Kemori installs zls); `zig` toolchain for formatting and tasks | glibc Linux, macOS x86_64/arm64 | Complete (prerequisite) |
+| **Terraform** | highlight, diagnostics, symbols, completion, hover, format | `terraform-ls` (definition, references, rename) | none for the server (Kemori installs it with Go); Terraform CLI for `fmt`/tasks | Linux, macOS | Complete (prerequisite) |
+| **R** | highlight, diagnostics, symbols, completion, hover | `languageserver` (definition, references, rename) | system R and the user-installed `languageserver` package; no formatter wired | wherever R runs | Complete (prerequisite) |
+| **Scala** | highlight, diagnostics, symbols, completion, hover, format | `metals` (definition, references, rename) | none for the formatter (Kemori provisions `scalafmt`); Metals must already be installed with its JVM/Coursier stack | glibc Linux, macOS x86_64/arm64 (formatter); wherever Metals runs | Complete (prerequisite) |
+| **Haskell** | highlight, diagnostics, symbols, completion, hover, format (`.hs`; literate `.lhs` formatting refused) | `haskell-language-server` (definition, references, rename) | none for the formatter (Kemori provisions `fourmolu`); HLS needs a matching GHC and Cabal/Stack | glibc Linux, macOS x86_64/arm64 (formatter); wherever HLS runs | Complete (prerequisite) |
+| **Julia** | highlight, diagnostics, symbols, completion, hover, format | `LanguageServer.jl` (definition, references, rename) | Julia and `LanguageServer.jl`; `jlfmt` via `pkg> app add JuliaFormatter` | wherever Julia runs | Complete (prerequisite) |
+| **Clojure** | highlight, diagnostics, symbols, completion, hover, format | `clojure-lsp` (definition, references, rename) | none (Kemori provisions native clojure-lsp and cljfmt) | Linux x86_64 (static), Linux aarch64 glibc, macOS x86_64/arm64; macOS x86_64 needs a system cljfmt | Complete (formatter prerequisite on macOS x86_64) |
+| **Erlang** | highlight, diagnostics, symbols, completion, hover, format | `elp` (definition, references, rename) | none (Kemori provisions native ELP and efmt) | Linux x86_64/aarch64 glibc, macOS x86_64/arm64; musl uses a system ELP | Complete (platform-limited on musl) |
+| **Vue** | highlight, diagnostics, symbols, completion, hover, format | `vue-language-server` (definition, references, rename) | none (managed Node.js; Volar and Prettier provisioned) | Linux, macOS | Complete |
+| **Svelte** | highlight, diagnostics, symbols, completion, hover, format | `svelte-language-server` (definition, references, rename) | none (managed Node.js; Svelte LS and Prettier plugin provisioned) | Linux, macOS | Complete |
 | **Nix** | highlight, diagnostics, symbols, completion, hover, navigation, format | `nil` (rename, code actions, LSP format) | `nix` (Kemori installs from a pinned nixpkgs revision) | Linux glibc/musl, macOS | Complete (prerequisite) |
 | **Markdown** | highlight, symbols, format | — | none | all | Offline only |
 | **JSON** | highlight, diagnostics, symbols, completion, format | — | none | all | Offline only |
@@ -86,6 +106,27 @@ artifact is glibc-only; those are called out explicitly.
 | PHP | `phpactor` | `2026.06.23.0` | GitHub asset SHA-256 | system `php` |
 | Kotlin | `kotlin-language-server` + Adoptium JDK 21 | `1.3.13` + `jdk-21.0.12.1+1` | Kemori-pinned SHA-256; Adoptium API checksum | managed JDK 21 |
 | HTML / CSS | `vscode-langservers-extracted` | `@4.10.0` | npm delegation; managed Node.js | managed Node.js |
+| Dockerfile | `docker-langserver` | `0.15.0` | npm delegation; managed Node.js | managed Node.js |
+| Makefile | — | — | built-in lexical provider only; no maintained server | — |
+| CMake | `neocmakelsp`, `cmake-format` | `0.12.0`, `cmakelang==0.6.13` | cargo delegation with verified rustup bootstrap; Python package-manager delegation | managed Rust; system `python3` |
+| XML | `lemminx` | `0.29.3` | GitHub asset SHA-256; native binary, no Java | — |
+| XML format | `xmllint` | user's libxml2 | discovered, not managed | system libxml2 |
+| INI | — | — | built-in lexical provider only; no maintained server | — |
+| Env | — | — | built-in, value-blind provider only; no maintained server | — |
+| GraphQL | — | — | built-in provider + Prettier; the official server requires a graphql-config and is not wired | — |
+| Protobuf | `protols` | `0.14.1` | cargo delegation with verified rustup bootstrap | managed Rust; `clang-format` for formatting |
+| Solidity | `nomicfoundation-solidity-language-server`, `prettier-plugin-solidity` | `0.9.3`, `2.5.0` | npm delegation; managed Node.js | managed Node.js |
+| Diff | — | — | built-in lexical provider only; no maintained server or formatter | — |
+| Zig | `zls` | `0.17.0` | GitHub asset SHA-256; native binary, no Java | user's Zig toolchain for `zig fmt`/tasks |
+| Terraform | `terraform-ls` | `v0.39.1` | module spec pinned; managed Go | managed Go; user's Terraform CLI for `fmt`/tasks |
+| R | `languageserver` | user's CRAN package | discovered, not managed; needs `Rscript` | user's R installation |
+| Scala | `metals`, `scalafmt` | user's Metals; `3.11.5` | discovered Metals; scalafmt GitHub asset SHA-256; native, no Java | user's Metals/JVM/Coursier stack |
+| Haskell | `haskell-language-server`, `fourmolu` | user's HLS; `0.21.0.0` | discovered HLS; fourmolu GitHub asset SHA-256; native, no GHC needed to run the formatter | user's GHC/Cabal/Stack for HLS |
+| Julia | `LanguageServer.jl`, `jlfmt` | user's Julia packages | discovered, not managed; needs `julia` | user's Julia installation |
+| Clojure | `clojure-lsp`, `cljfmt` | `2026.10.15-11.42.38`, `0.16.6` | GitHub asset SHA-256; native binaries, no Java required | none; system cljfmt on macOS x86_64 |
+| Erlang | `elp`, `efmt` | `2026-11-20`, `0.21.1` | GitHub asset digest; native binaries, no Erlang runtime required | none; system ELP on musl |
+| Vue | `vue-language-server`, `prettier` | `3.3.14`, `3.9.9` | npm delegation; managed Node.js | managed Node.js |
+| Svelte | `svelte-language-server`, `prettier` + `prettier-plugin-svelte` | `0.18.6`, `3.9.9`, `4.2.0` | npm delegation; managed Node.js | managed Node.js |
 | Lua | `lua-language-server` | `3.19.1` | GitHub asset SHA-256 | — |
 | Ruby | `solargraph` | `0.60.4` | RubyGems delegation into an isolated gem home | system `ruby`/`gem` |
 | SQL | `sqls` | `@v0.2.48` | module spec pinned; managed Go | managed Go |
@@ -105,13 +146,31 @@ Full provisioning semantics (cache, atomicity, pre-flight, offline reuse) are in
 Live server handshakes (and, where noted, completion/diagnostics round-trips) were
 run on **Linux glibc x86_64** for: `gopls`, `clangd`, `asm-lsp`, `PLS`, `sqls`,
 `dart language-server`, `ElixirLS`, `lua-language-server`,
-`kotlin-language-server`, `vscode-html-language-server` and
-`vscode-css-language-server`. Nix's built-in provider is covered by unit tests;
-`nil` has not been live-verified.
+`kotlin-language-server`, `vscode-html-language-server`,
+`vscode-css-language-server`, `docker-langserver`, `neocmakelsp`, `lemminx`,
+`protols`, `nomicfoundation-solidity-language-server`, `zls`, `terraform-ls`,
+`clojure-lsp`, `elp`, `vue-language-server` and `svelte-language-server`.
+Nix's `nil` is unit/build-verified only, and Makefile, INI, Env, GraphQL and Diff
+are built-in only (they have no language server). R's `languageserver` was not
+live-verified because no R runtime is installed on the audit host. Scalafmt
+`3.11.5` was installed from its GitHub release and formatted a Scala snapshot
+through stdin, including a project `.scalafmt.conf` pinned to another version.
+Fourmolu `0.21.0.0` was installed from its GitHub release and formatted a
+Haskell snapshot through stdin while discovering a project `fourmolu.yaml`.
+`clojure-lsp` completed a live LSP handshake and the pinned native `cljfmt`
+formatted a Clojure snapshot through stdin. `elp` completed a live LSP handshake
+and native `efmt` formatted an Erlang snapshot through stdin. `vue-language-server`
+completed a live LSP handshake and Prettier formatted a Vue SFC through stdin.
+`svelte-language-server` completed a live LSP handshake and Prettier with the
+Svelte plugin formatted a component through stdin. Metals and HLS were not live-verified
+because their JVM/GHC toolchains are not installed. Julia, LanguageServer.jl and
+`jlfmt` were not live-verified because no Julia runtime is installed on the audit
+host.
 
 **Not live-verified** anywhere in this repository's audits: `rust-analyzer`,
 `pylsp`, `bash-language-server`, `typescript-language-server`, `jdtls`,
-`OmniSharp`, `phpactor`, `solargraph`, `sourcekit-lsp` (macOS), `nil`, and every
+`OmniSharp`, `phpactor`, `solargraph`, R's `languageserver`, Metals, HLS,
+Julia's `LanguageServer.jl` and `jlfmt`, `sourcekit-lsp` (macOS), `nil`, and every
 server on **Linux musl** and **macOS**. They are build/unit-verified and, for some, were
 installed successfully, but a handshake was not run. Treat their runtime status
 as unverified until a live test covers it.

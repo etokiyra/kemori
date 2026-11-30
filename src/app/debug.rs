@@ -90,6 +90,10 @@ pub struct DebugState {
     pub configured: bool,
     /// Scope names keyed by the request that asked for their variables.
     pub pending_variable_scopes: HashMap<i64, String>,
+    /// Tree entries keyed by the request that is fetching their children.
+    pub pending_variable_children: HashMap<i64, usize>,
+    /// The scopes and variables captured at the last stop.
+    pub variable_tree: VariableTree,
     /// Watch expressions keyed by the evaluate request that is asking for them.
     pub pending_watches: HashMap<i64, String>,
 }
@@ -274,6 +278,9 @@ impl App {
                 self.debug.thread_id = thread_id;
                 self.debug.frames.clear();
                 self.debug.variables.clear();
+                self.debug.variable_tree.clear();
+                self.debug.pending_variable_children.clear();
+                self.debug.pending_variable_scopes.clear();
                 let detail = description.unwrap_or_default();
                 self.debug_console(format!(
                     "Stopped ({reason}){}",
@@ -294,6 +301,9 @@ impl App {
                 self.debug.status = DebugStatus::Running;
                 self.debug.frames.clear();
                 self.debug.variables.clear();
+                self.debug.variable_tree.clear();
+                self.debug.pending_variable_children.clear();
+                self.debug.pending_variable_scopes.clear();
                 self.set_status("Debugger running…");
             }
             DebugEvent::Exited(code) => {
@@ -310,6 +320,9 @@ impl App {
                 self.debug.thread_id = None;
                 self.debug.frames.clear();
                 self.debug.variables.clear();
+                self.debug.variable_tree.clear();
+                self.debug.pending_variable_children.clear();
+                self.debug.pending_variable_scopes.clear();
                 self.debug.java_launch = None;
                 if self.debug.status != DebugStatus::Exited
                     && self.debug.status != DebugStatus::Failed
@@ -346,6 +359,12 @@ impl App {
         if !success {
             let detail = message.unwrap_or_else(|| "the adapter rejected the request".to_string());
             self.debug_console(format!("{command}: {detail}"));
+            // A failed child request must stop the tree showing "loading…".
+            if command == "variables"
+                && let Some(parent) = self.debug.pending_variable_children.remove(&seq)
+            {
+                self.debug.variable_tree.mark_loaded(parent);
+            }
             if matches!(
                 command,
                 "initialize" | "launch" | "attach" | "configurationDone"
@@ -405,14 +424,22 @@ impl App {
             }
             "scopes" => {
                 let scopes = crate::debug::parse_scopes(&body);
+                self.debug.variable_tree.clear();
+                self.debug.pending_variable_children.clear();
+                self.debug.pending_variable_scopes.clear();
                 for scope in scopes {
+                    let index = self
+                        .debug
+                        .variable_tree
+                        .add_scope(scope.name.clone(), scope.variables_reference());
+                    self.debug_console(format!("{}:", scope.name));
                     if let Some(session) = self.debug.session.as_mut()
                         && let Ok(id) = session.variables(scope.variables_reference())
                     {
                         self.debug
                             .pending_variable_scopes
                             .insert(id, scope.name.clone());
-                        self.debug_console(format!("{}:", scope.name));
+                        self.debug.pending_variable_children.insert(id, index);
                     }
                 }
             }
@@ -422,7 +449,9 @@ impl App {
                     .pending_variable_scopes
                     .remove(&seq)
                     .unwrap_or_else(|| "scope".to_string());
-                for variable in crate::debug::parse_variables(&body) {
+                let parent = self.debug.pending_variable_children.remove(&seq);
+                let variables = crate::debug::parse_variables(&body);
+                for variable in &variables {
                     self.debug_console(format!(
                         "  {} = {}{}",
                         variable.name,
@@ -433,7 +462,24 @@ impl App {
                             format!(" ({})", variable.kind)
                         }
                     ));
-                    self.debug.variables.push((scope.clone(), variable));
+                }
+                self.debug.variables.extend(
+                    variables
+                        .iter()
+                        .cloned()
+                        .map(|variable| (scope.clone(), variable)),
+                );
+                if let Some(parent) = parent {
+                    for variable in variables {
+                        self.debug.variable_tree.add_child(
+                            parent,
+                            variable.name,
+                            variable.value,
+                            variable.kind,
+                            variable.variables_reference,
+                        );
+                    }
+                    self.debug.variable_tree.mark_loaded(parent);
                 }
             }
             "evaluate" => {
@@ -469,6 +515,9 @@ impl App {
                 self.debug.status = DebugStatus::Running;
                 self.debug.frames.clear();
                 self.debug.variables.clear();
+                self.debug.variable_tree.clear();
+                self.debug.pending_variable_children.clear();
+                self.debug.pending_variable_scopes.clear();
             }
             _ => {}
         }
@@ -477,6 +526,9 @@ impl App {
     pub(super) fn debug_fail(&mut self, message: &str) {
         self.debug.status = DebugStatus::Failed;
         self.debug.session = None;
+        self.debug.variable_tree.clear();
+        self.debug.pending_variable_children.clear();
+        self.debug.pending_variable_scopes.clear();
         self.debug_console(format!("Debugger failed: {message}"));
         let text = format!("Debugger failed: {message}");
         self.set_error(text.clone());
@@ -551,6 +603,9 @@ impl App {
         self.debug.thread_id = None;
         self.debug.frames.clear();
         self.debug.variables.clear();
+        self.debug.variable_tree.clear();
+        self.debug.pending_variable_children.clear();
+        self.debug.pending_variable_scopes.clear();
         self.debug.java_launch = None;
         self.debug.launched = false;
         self.debug.configured = false;
@@ -587,36 +642,6 @@ impl App {
             })
             .collect();
         let mut picker = Picker::new("Stack Frames", "Choose a frame…", items);
-        picker.refilter();
-        self.overlay = Overlay::Picker(picker);
-    }
-
-    /// Open a picker over the variables captured at the last stop.
-    pub(super) fn debug_variables_picker(&mut self) {
-        if self.debug.variables.is_empty() {
-            self.set_status("No variables — the debugger is not stopped");
-            return;
-        }
-        let items = self
-            .debug
-            .variables
-            .iter()
-            .map(|(scope, variable)| {
-                PickerItem::new(
-                    format!("{} = {}", variable.name, variable.value),
-                    format!(
-                        "{scope}{}",
-                        if variable.kind.is_empty() {
-                            String::new()
-                        } else {
-                            format!(" · {}", variable.kind)
-                        }
-                    ),
-                    PickerAction::Info(format!("{} = {}", variable.name, variable.value)),
-                )
-            })
-            .collect();
-        let mut picker = Picker::new("Variables", "Filter variables…", items);
         picker.refilter();
         self.overlay = Overlay::Picker(picker);
     }

@@ -379,3 +379,87 @@ fn line_changes_untracked_file_is_all_added() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn creates_switches_and_deletes_branches() {
+    let Some(dir) = temp_repo("branches") else {
+        return;
+    };
+    std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "init"]);
+    let base = GitInfo::detect(&dir).branch.expect("initial branch");
+
+    create_branch(&dir, "feature").unwrap();
+    assert_eq!(GitInfo::detect(&dir).branch.as_deref(), Some("feature"));
+    assert!(branches(&dir).iter().any(|branch| branch == "feature"));
+
+    checkout(&dir, &base).unwrap();
+    assert_eq!(GitInfo::detect(&dir).branch.as_deref(), Some(base.as_str()));
+
+    delete_branch(&dir, "feature").unwrap();
+    assert!(!branches(&dir).iter().any(|branch| branch == "feature"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rejects_unsafe_branch_names() {
+    assert!(valid_branch_name("").is_err());
+    assert!(valid_branch_name("-option").is_err());
+    assert!(valid_branch_name("with space").is_err());
+    assert!(valid_branch_name("bad..name").is_err());
+    assert!(valid_branch_name("feature/one").is_ok());
+}
+
+#[test]
+fn reads_commit_history_and_details() {
+    let Some(dir) = temp_repo("log") else {
+        return;
+    };
+    std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "first subject"]);
+
+    let commits = log(&dir, 10).unwrap();
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0].subject, "first subject");
+    assert_eq!(commits[0].author, "Kemori Test");
+    assert!(!commits[0].short.is_empty());
+
+    let details = show_commit(&dir, &commits[0].hash).unwrap();
+    assert!(details.contains("first subject"));
+    assert!(details.contains("a.txt"));
+
+    assert!(show_commit(&dir, "--help").is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn reads_blame_with_author_date_and_text() {
+    let Some(dir) = temp_repo("blame") else {
+        return;
+    };
+    std::fs::write(dir.join("a.txt"), "first line\nsecond line\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "initial"]);
+
+    let lines = blame(&dir, &dir.join("a.txt")).unwrap();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0].line, 1);
+    assert_eq!(lines[0].text, "first line");
+    assert_eq!(lines[0].author, "Kemori Test");
+    assert!(!lines[0].short.is_empty());
+    assert!(
+        lines[0].date.starts_with("20"),
+        "date was {:?}",
+        lines[0].date
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn formats_blame_dates() {
+    assert_eq!(super::blame::format_epoch_date(0), "1970-01-01");
+    assert_eq!(super::blame::format_epoch_date(1_700_000_000), "2023-11-14");
+}

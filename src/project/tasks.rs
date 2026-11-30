@@ -59,8 +59,85 @@ pub fn detect(root: &Path) -> Vec<Task> {
         tasks.push(Task::builtin("Build", "go", &["build", "./..."]));
         tasks.push(Task::builtin("Test", "go", &["test", "./..."]));
     }
-    if root.join("Makefile").is_file() {
-        tasks.push(Task::builtin("Build (make)", "make", &[]));
+    if let Some(makefile) = makefile(root) {
+        let mut made = makefile_tasks(&makefile);
+        if made.is_empty() {
+            made.push(Task::builtin("Build (make)", "make", &[]));
+        }
+        tasks.extend(made);
+    }
+    if root.join("CMakeLists.txt").is_file() {
+        tasks.push(Task::builtin(
+            "Configure (CMake)",
+            "cmake",
+            &["-S", ".", "-B", "build"],
+        ));
+        tasks.push(Task::builtin(
+            "Build (CMake)",
+            "cmake",
+            &["--build", "build"],
+        ));
+        tasks.push(Task::builtin(
+            "Test (CTest)",
+            "ctest",
+            &["--test-dir", "build", "--output-on-failure"],
+        ));
+    }
+    if root.join("build.zig").is_file() {
+        tasks.push(Task::builtin("Build (zig)", "zig", &["build"]));
+        tasks.push(Task::builtin("Test (zig)", "zig", &["build", "test"]));
+    }
+    if root.join("build.sbt").is_file() {
+        tasks.push(Task::builtin("Compile (sbt)", "sbt", &["compile"]));
+        tasks.push(Task::builtin("Test (sbt)", "sbt", &["test"]));
+    }
+    if root.join("stack.yaml").is_file() {
+        tasks.push(Task::builtin("Build (stack)", "stack", &["build"]));
+        tasks.push(Task::builtin("Test (stack)", "stack", &["test"]));
+    } else if root.join("cabal.project").is_file() || has_cabal_file(root) {
+        tasks.push(Task::builtin("Build (cabal)", "cabal", &["build"]));
+        tasks.push(Task::builtin("Test (cabal)", "cabal", &["test"]));
+    }
+    if root.join("Project.toml").is_file() || root.join("JuliaProject.toml").is_file() {
+        tasks.push(Task::builtin(
+            "Instantiate (Pkg)",
+            "julia",
+            &[
+                "--startup-file=no",
+                "--project=.",
+                "-e",
+                "using Pkg; Pkg.instantiate()",
+            ],
+        ));
+        tasks.push(Task::builtin(
+            "Test (Pkg)",
+            "julia",
+            &[
+                "--startup-file=no",
+                "--project=.",
+                "-e",
+                "using Pkg; Pkg.test()",
+            ],
+        ));
+    }
+    if root.join("project.clj").is_file() {
+        tasks.push(Task::builtin("Test (lein)", "lein", &["test"]));
+    } else if deps_has_test_alias(root) {
+        tasks.push(Task::builtin("Test (clojure)", "clojure", &["-M:test"]));
+    }
+    if root.join("rebar.config").is_file() {
+        tasks.push(Task::builtin("Compile (rebar3)", "rebar3", &["compile"]));
+        tasks.push(Task::builtin("Test (eunit)", "rebar3", &["eunit"]));
+        tasks.push(Task::builtin("Test (common test)", "rebar3", &["ct"]));
+    }
+    if has_terraform(root) {
+        tasks.push(Task::builtin("Init (terraform)", "terraform", &["init"]));
+        tasks.push(Task::builtin(
+            "Validate (terraform)",
+            "terraform",
+            &["validate"],
+        ));
+        tasks.push(Task::builtin("Plan (terraform)", "terraform", &["plan"]));
     }
     if root.join("pyproject.toml").is_file() {
         tasks.push(Task::builtin("Test (pytest)", "python3", &["-m", "pytest"]));
@@ -83,6 +160,74 @@ pub fn detect(root: &Path) -> Vec<Task> {
     }
     tasks.extend(detect_scripts(&root.join("package.json")));
     tasks
+}
+
+/// The Makefile Kemori recognises at the project root, if any.
+fn makefile(root: &Path) -> Option<std::path::PathBuf> {
+    ["Makefile", "makefile", "GNUmakefile"]
+        .into_iter()
+        .map(|name| root.join(name))
+        .find(|path| path.is_file())
+}
+
+/// One task per real target, so `make test` is one selection away.
+///
+/// Targets come from the same parser that feeds the outline, capped so a large
+/// Makefile cannot flood the picker. A Makefile with no explicit targets falls
+/// back to plain `make`.
+fn makefile_tasks(path: &Path) -> Vec<Task> {
+    const MAX_TARGETS: usize = 12;
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    crate::language::makefile::targets(&text)
+        .into_iter()
+        .take(MAX_TARGETS)
+        .map(|(name, _, _)| Task {
+            label: format!("make {name}"),
+            program: "make".to_string(),
+            args: vec![name],
+        })
+        .collect()
+}
+
+/// Whether `deps.edn` declares a conventional `:test` alias.
+fn deps_has_test_alias(root: &Path) -> bool {
+    std::fs::read_to_string(root.join("deps.edn"))
+        .map(|text| text.contains(":test"))
+        .unwrap_or(false)
+}
+
+/// Whether the project root contains a `.cabal` package file.
+fn has_cabal_file(root: &Path) -> bool {
+    std::fs::read_dir(root)
+        .ok()
+        .map(|entries| {
+            entries.flatten().any(|entry| {
+                entry
+                    .path()
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("cabal"))
+            })
+        })
+        .unwrap_or(false)
+}
+
+/// Whether the project root contains a `.tf` file.
+fn has_terraform(root: &Path) -> bool {
+    std::fs::read_dir(root)
+        .ok()
+        .map(|entries| {
+            entries.flatten().any(|entry| {
+                entry
+                    .path()
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("tf"))
+            })
+        })
+        .unwrap_or(false)
 }
 
 /// Whether the project contains a .NET project file.
@@ -199,15 +344,166 @@ mod tests {
     }
 
     #[test]
+    fn a_cmake_project_gets_configure_build_and_test() {
+        let dir = scratch("cmake");
+        fs::write(dir.join("CMakeLists.txt"), "project(demo)\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(
+            lines,
+            vec![
+                "cmake -S . -B build".to_string(),
+                "cmake --build build".to_string(),
+                "ctest --test-dir build --output-on-failure".to_string(),
+            ]
+        );
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_zig_project_gets_build_and_test() {
+        let dir = scratch("zig");
+        fs::write(dir.join("build.zig"), "const std = @import(\"std\");\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(lines, vec!["zig build", "zig build test"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_scala_sbt_project_gets_compile_and_test() {
+        let dir = scratch("scala");
+        fs::write(dir.join("build.sbt"), "scalaVersion := \"3.7.4\"\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(lines, vec!["sbt compile", "sbt test"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_haskell_stack_project_gets_build_and_test() {
+        let dir = scratch("haskell-stack");
+        fs::write(dir.join("stack.yaml"), "resolver: lts-24.0\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(lines, vec!["stack build", "stack test"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_haskell_cabal_project_gets_build_and_test() {
+        let dir = scratch("haskell-cabal");
+        fs::write(dir.join("example.cabal"), "name: example\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(lines, vec!["cabal build", "cabal test"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_julia_project_gets_instantiate_and_test() {
+        let dir = scratch("julia");
+        fs::write(dir.join("Project.toml"), "name = \"Example\"\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(
+            lines,
+            vec![
+                "julia --startup-file=no --project=. -e using Pkg; Pkg.instantiate()",
+                "julia --startup-file=no --project=. -e using Pkg; Pkg.test()"
+            ]
+        );
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clojure_leiningen_project_gets_a_test_task() {
+        let dir = scratch("clojure-lein");
+        fs::write(dir.join("project.clj"), "(defproject x \"0.1.0\")\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(lines, vec!["lein test"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clojure_deps_project_with_a_test_alias_gets_a_test_task() {
+        let dir = scratch("clojure-deps");
+        fs::write(
+            dir.join("deps.edn"),
+            "{:aliases {:test {:extra-paths [\"test\"]}}}\n",
+        )
+        .unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(lines, vec!["clojure -M:test"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_clojure_deps_project_without_a_test_alias_gets_no_task() {
+        let dir = scratch("clojure-deps-plain");
+        fs::write(
+            dir.join("deps.edn"),
+            "{:deps {org.clojure/clojure {:mvn/version \"1.12.0\"}}}\n",
+        )
+        .unwrap();
+        assert!(detect(&dir).is_empty());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_erlang_rebar_project_gets_compile_and_tests() {
+        let dir = scratch("erlang-rebar");
+        fs::write(dir.join("rebar.config"), "{erl_opts, [debug_info]}.\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(lines, vec!["rebar3 compile", "rebar3 eunit", "rebar3 ct"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_terraform_project_gets_init_validate_and_plan() {
+        let dir = scratch("terraform");
+        fs::write(dir.join("main.tf"), "variable \"name\" {}\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(
+            lines,
+            vec![
+                "terraform init".to_string(),
+                "terraform validate".to_string(),
+                "terraform plan".to_string()
+            ]
+        );
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn makers_and_pure_tools_are_offered() {
         let dir = scratch("mixed");
-        fs::write(dir.join("Makefile"), "all:\n\ttrue\n").unwrap();
+        fs::write(
+            dir.join("Makefile"),
+            ".PHONY: all test\nall: build\n\ttrue\nbuild:\n\ttrue\ntest:\n\ttrue\n",
+        )
+        .unwrap();
         fs::write(dir.join("pyproject.toml"), "[project]\nname = \"x\"\n").unwrap();
         fs::write(dir.join("mix.exs"), "defmodule X do\nend\n").unwrap();
         let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
-        assert!(lines.contains(&"make".to_string()));
+        assert!(lines.contains(&"make all".to_string()));
+        assert!(lines.contains(&"make build".to_string()));
+        assert!(lines.contains(&"make test".to_string()));
+        assert!(!lines.contains(&"make .PHONY".to_string()));
         assert!(lines.contains(&"python3 -m pytest".to_string()));
         assert!(lines.contains(&"mix test".to_string()));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_makefile_without_targets_still_offers_make() {
+        let dir = scratch("bare-make");
+        fs::write(dir.join("Makefile"), "include common.mk\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(lines, vec!["make".to_string()]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_gnu_makefile_is_recognised() {
+        let dir = scratch("gnu-make");
+        fs::write(dir.join("GNUmakefile"), "check:\n\ttrue\n").unwrap();
+        let lines: Vec<String> = detect(&dir).iter().map(Task::command_line).collect();
+        assert_eq!(lines, vec!["make check".to_string()]);
         fs::remove_dir_all(&dir).ok();
     }
 

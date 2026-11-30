@@ -20,6 +20,13 @@ const FORMAT_TIMEOUT: Duration = Duration::from_secs(30);
 /// The most formatter output Kemori keeps; the excess is drained and discarded.
 const MAX_FORMAT_OUTPUT: usize = 8 * 1024 * 1024;
 
+include!("format_scala.rs");
+include!("format_haskell.rs");
+include!("format_julia.rs");
+include!("format_clojure.rs");
+include!("format_erlang.rs");
+include!("format_svelte.rs");
+
 /// The result of asking a provider to format a document.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FormatOutcome {
@@ -106,6 +113,98 @@ pub fn google_java_format(text: &str) -> FormatOutcome {
         text,
         "google-java-format",
         "install it from its releases or your package manager",
+    )
+}
+
+/// Format CMake with `cmake-format` from the pinned `cmakelang` package.
+///
+/// `-` reads the buffer snapshot from stdin and prints the formatted script to
+/// stdout, so unsaved edits are included.
+pub fn cmake_format(text: &str) -> FormatOutcome {
+    run(
+        "cmake-format",
+        &["-"],
+        text,
+        "cmake-format",
+        "install it from Language Setup… (or `pip install cmakelang`)",
+    )
+}
+
+/// Format HCL/Terraform with `terraform fmt -`.
+pub fn terraform(text: &str) -> FormatOutcome {
+    run(
+        "terraform",
+        &["fmt", "-"],
+        text,
+        "terraform fmt",
+        "install the Terraform CLI from terraform.io",
+    )
+}
+
+/// Format Zig with `zig fmt --stdin`.
+pub fn zig(text: &str) -> FormatOutcome {
+    run(
+        "zig",
+        &["fmt", "--stdin"],
+        text,
+        "zig fmt",
+        "install the Zig toolchain from ziglang.org",
+    )
+}
+
+/// Format Solidity with Prettier and the Solidity plugin.
+///
+/// A Kemori-installed plugin is passed explicitly because Prettier only
+/// auto-loads plugins from the project's own `node_modules`. When no managed
+/// plugin is found, the plugin name is passed and a project-local plugin can
+/// still satisfy it.
+pub fn solidity(path: &Path, text: &str) -> FormatOutcome {
+    let filepath = path.to_string_lossy().into_owned();
+    let plugin = crate::language::tools::prettier_solidity_plugin()
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "prettier-plugin-solidity".to_string());
+    let args = [
+        "--plugin",
+        plugin.as_str(),
+        "--stdin-filepath",
+        filepath.as_str(),
+    ];
+    run(
+        "prettier",
+        &args,
+        text,
+        "prettier",
+        "install Prettier from Language Setup… (it includes the Solidity plugin)",
+    )
+}
+
+/// Format GraphQL with Prettier's `graphql` parser.
+///
+/// The explicit parser makes `.gql` and `.graphqls` work even when Prettier
+/// cannot infer one from the extension.
+pub fn graphql(path: &Path, text: &str) -> FormatOutcome {
+    let filepath = path.to_string_lossy().into_owned();
+    run(
+        "prettier",
+        &["--parser", "graphql", "--stdin-filepath", &filepath],
+        text,
+        "prettier",
+        "install it from Language Setup… (Kemori provisions Node.js)",
+    )
+}
+
+/// Format XML with `xmllint --format`.
+///
+/// `xmllint` ships with libxml2 and reads the snapshot from stdin. It adds an
+/// XML declaration when the source has none, which is libxml2's normal output
+/// and is kept as-is.
+pub fn xml(text: &str) -> FormatOutcome {
+    run(
+        "xmllint",
+        &["--format", "-"],
+        text,
+        "xmllint",
+        "install libxml2 (`xmllint`) with your package manager",
     )
 }
 
@@ -197,26 +296,31 @@ pub fn nixfmt(text: &str) -> FormatOutcome {
 /// present.
 pub fn csharpier(path: &Path, text: &str) -> FormatOutcome {
     let filename = path.to_string_lossy().into_owned();
+    let env = crate::language::tools::launch_env(crate::language::tools::Tool::Csharpier);
     if crate::language::tools::locate("csharpier").is_some() {
-        run(
+        run_full(
             "csharpier",
             &["format", "--stdin-path", &filename],
             text,
             "csharpier",
-            "install it with `dotnet tool install -g csharpier`",
+            "install it from Language Setup… (or `dotnet tool install -g csharpier`)",
+            None,
+            &env,
         )
     } else if crate::language::tools::locate("dotnet").is_some() {
-        run(
+        run_full(
             "dotnet",
             &["csharpier", "format", "--stdin-path", &filename],
             text,
             "csharpier",
-            "install it with `dotnet tool install -g csharpier`",
+            "install it from Language Setup… (or `dotnet tool install -g csharpier`)",
+            None,
+            &env,
         )
     } else {
         FormatOutcome::ToolMissing {
             tool: "csharpier".to_string(),
-            hint: "install the .NET SDK and run `dotnet tool install -g csharpier`".to_string(),
+            hint: "install it from Language Setup… (Kemori provisions the .NET SDK)".to_string(),
         }
     }
 }
@@ -278,7 +382,7 @@ pub fn sqlfluff(path: &Path, text: &str) -> FormatOutcome {
 /// `--stdin-path` keeps filename/editorconfig rules meaningful for the real file.
 pub fn ktlint(path: &Path, text: &str) -> FormatOutcome {
     let filename = path.to_string_lossy().into_owned();
-    run(
+    run_full(
         "ktlint",
         &[
             "--stdin",
@@ -289,7 +393,9 @@ pub fn ktlint(path: &Path, text: &str) -> FormatOutcome {
         ],
         text,
         "ktlint",
-        "install it with `brew install ktlint` or from its GitHub releases",
+        "install it from Language Setup… (or `brew install ktlint`)",
+        None,
+        &crate::language::tools::launch_env(crate::language::tools::Tool::Ktlint),
     )
 }
 
@@ -525,6 +631,16 @@ mod tests {
     }
 
     #[test]
+    fn scalafmt_config_version_is_pinned() {
+        let rewritten =
+            force_scalafmt_version("version = 3.7.4\nrunner.dialect = scala213\nmaxColumn = 100\n");
+        assert!(rewritten.starts_with(&format!("version = {SCALAFMT_VERSION}\n")));
+        assert!(rewritten.contains("runner.dialect = scala213"));
+        let added = force_scalafmt_version("maxColumn = 100\n");
+        assert!(added.starts_with(&format!("version = {SCALAFMT_VERSION}\n")));
+    }
+
+    #[test]
     fn rustfmt_formats_when_installed() {
         // Skip silently when the tool is unavailable (offline/CI sandbox). A
         // rustup shim can exist without the component installed (a minimal
@@ -579,6 +695,75 @@ mod tests {
                 assert!(text.contains("  print(\"hi\");"), "formatted: {text:?}");
             }
             other => panic!("expected dart format to format, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn scalafmt_formats_when_installed() {
+        // Skip silently unless a Scalafmt binary is on PATH.
+        if !is_available("scalafmt") {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("kemori-scalafmt-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(".scalafmt.conf"),
+            "version = 3.7.4\nrunner.dialect = scala3\n",
+        )
+        .unwrap();
+        let path = dir.join("Example.scala");
+        let outcome = scalafmt(&path, "object  Main{def f(x:Int)=x+1}\n");
+        match outcome {
+            FormatOutcome::Formatted(formatted) => {
+                assert!(
+                    formatted.contains("object Main"),
+                    "formatted: {formatted:?}"
+                );
+                assert!(
+                    formatted.contains("def f(x: Int)"),
+                    "formatted: {formatted:?}"
+                );
+            }
+            other => panic!("expected scalafmt to format, got {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fourmolu_formats_when_installed() {
+        // Skip silently unless a Fourmolu binary is on PATH.
+        if !is_available("fourmolu") {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("kemori-fourmolu-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("fourmolu.yaml"), "indentation: 2\n").unwrap();
+        let path = dir.join("Main.hs");
+        let outcome = fourmolu(&path, "main=do\n    pure ()\n");
+        match outcome {
+            FormatOutcome::Formatted(formatted) => {
+                assert!(formatted.contains("main = do"), "formatted: {formatted:?}");
+                assert!(
+                    formatted.contains("\n  pure ()"),
+                    "formatted: {formatted:?}"
+                );
+            }
+            other => panic!("expected fourmolu to format, got {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fourmolu_rejects_literate_haskell() {
+        let outcome = fourmolu(
+            Path::new("Main.lhs"),
+            "Prose\n\n> module Main where\n> main = pure ()\n",
+        );
+        match outcome {
+            FormatOutcome::Failed(message) => assert!(message.contains("literate")),
+            other => panic!("expected a literate-Haskell refusal, got {other:?}"),
         }
     }
 

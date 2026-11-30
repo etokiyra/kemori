@@ -30,9 +30,26 @@ fn main() {
         Some("ruby") => kemori::language::tools::Tool::RubyLs,
         Some("ruff") => kemori::language::tools::Tool::Ruff,
         Some("sqlfluff") => kemori::language::tools::Tool::Sqlfluff,
+        Some("dockerfile") => kemori::language::tools::Tool::DockerfileLs,
+        Some("cmake") => kemori::language::tools::Tool::CMakeLs,
+        Some("cmake-format") => kemori::language::tools::Tool::CMakeFormat,
+        Some("xml") => kemori::language::tools::Tool::Lemminx,
+        Some("prettier") => kemori::language::tools::Tool::Prettier,
+        Some("protobuf") => kemori::language::tools::Tool::Protols,
+        Some("solidity") => kemori::language::tools::Tool::SolidityLs,
+        Some("zig") => kemori::language::tools::Tool::ZigLs,
+        Some("terraform") => kemori::language::tools::Tool::TerraformLs,
+        Some("scalafmt") => kemori::language::tools::Tool::Scalafmt,
+        Some("fourmolu") => kemori::language::tools::Tool::Fourmolu,
+        Some("clojure") => kemori::language::tools::Tool::ClojureLsp,
+        Some("cljfmt") => kemori::language::tools::Tool::Cljfmt,
+        Some("erlang") => kemori::language::tools::Tool::Elp,
+        Some("efmt") => kemori::language::tools::Tool::Efmt,
+        Some("vue") => kemori::language::tools::Tool::VueLs,
+        Some("svelte") => kemori::language::tools::Tool::SvelteLs,
         other => {
             eprintln!(
-                "usage: install_check <omnisharp|jdtls|html|css|lua|kotlin|sql|asm|dart|elixir|swift|perl|pls|gopls|shfmt|clangd|phpactor|ruby|ruff|sqlfluff> (got {other:?})"
+                "usage: install_check <omnisharp|jdtls|html|css|lua|kotlin|sql|asm|dart|elixir|swift|perl|pls|gopls|shfmt|clangd|phpactor|ruby|ruff|sqlfluff|dockerfile|cmake|cmake-format|xml|prettier|protobuf|solidity|zig|terraform|scalafmt|fourmolu|clojure|cljfmt|erlang|efmt|vue|svelte> (got {other:?})"
             );
             std::process::exit(2);
         }

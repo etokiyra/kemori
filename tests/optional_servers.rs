@@ -292,3 +292,181 @@ fn sqls_completion_round_trip() {
     let text = "SELECT * FROM users WHERE ";
     completion_round_trip(Tool::Sqls, LanguageId::Sql, "probe.sql", text, 0, 26, false);
 }
+
+#[test]
+#[ignore = "requires neocmakelsp"]
+fn cmake_handshake() {
+    handshake_with(Tool::CMakeLs, LanguageId::CMake, |root| {
+        let _ = std::fs::write(
+            root.join("CMakeLists.txt"),
+            "cmake_minimum_required(VERSION 3.25)\nproject(probe)\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires docker-langserver"]
+fn dockerfile_handshake() {
+    // The server analyses the workspace, so give it a real Dockerfile.
+    handshake_with(Tool::DockerfileLs, LanguageId::Dockerfile, |root| {
+        let _ = std::fs::write(
+            root.join("Dockerfile"),
+            "FROM alpine:3.22 AS build\nRUN echo hi\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires lemminx"]
+fn xml_handshake() {
+    handshake_with(Tool::Lemminx, LanguageId::Xml, |root| {
+        let _ = std::fs::write(root.join("probe.xml"), "<root><child id=\"one\"/></root>\n");
+    });
+}
+
+#[test]
+#[ignore = "requires protols"]
+fn protobuf_handshake() {
+    handshake_with(Tool::Protols, LanguageId::Protobuf, |root| {
+        let _ = std::fs::write(
+            root.join("probe.proto"),
+            "syntax = \"proto3\";\nmessage Probe { string name = 1; }\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires solidity-language-server"]
+fn solidity_handshake() {
+    handshake_with(Tool::SolidityLs, LanguageId::Solidity, |root| {
+        let _ = std::fs::write(
+            root.join("Probe.sol"),
+            "pragma solidity ^0.8.0;\ncontract Probe {}\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires zls"]
+fn zig_handshake() {
+    handshake_with(Tool::ZigLs, LanguageId::Zig, |root| {
+        let _ = std::fs::write(
+            root.join("main.zig"),
+            "const std = @import(\"std\");\npub fn main() void { std.debug.print(\"hi\\n\", .{}); }\n",
+        );
+        let _ = std::fs::write(
+            root.join("build.zig"),
+            "const std = @import(\"std\");\npub fn build(b: *std.Build) void { _ = b; }\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires terraform-ls"]
+fn terraform_handshake() {
+    handshake_with(Tool::TerraformLs, LanguageId::Terraform, |root| {
+        let _ = std::fs::write(
+            root.join("main.tf"),
+            "variable \"name\" { type = string }\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires R and the languageserver package"]
+fn r_handshake() {
+    handshake_with(Tool::RLanguageServer, LanguageId::R, |root| {
+        let _ = std::fs::write(root.join("script.R"), "f <- function(x) x + 1\n");
+    });
+}
+
+#[test]
+#[ignore = "requires Metals"]
+fn scala_handshake() {
+    handshake_with(Tool::Metals, LanguageId::Scala, |root| {
+        let _ = std::fs::write(root.join("build.sbt"), "scalaVersion := \"3.7.4\"\n");
+        let _ = std::fs::write(
+            root.join("Main.scala"),
+            "object Main extends App { println(\"hi\") }\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires haskell-language-server and a GHC toolchain"]
+fn haskell_handshake() {
+    handshake_with(Tool::HaskellLs, LanguageId::Haskell, |root| {
+        let _ = std::fs::write(
+            root.join("Main.hs"),
+            "module Main where\n\nmain :: IO ()\nmain = putStrLn \"hi\"\n",
+        );
+        let _ = std::fs::write(
+            root.join("example.cabal"),
+            "cabal-version: 2.4\nname: example\nversion: 0.1.0.0\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires Julia and LanguageServer.jl"]
+fn julia_handshake() {
+    handshake_with(Tool::JuliaLs, LanguageId::Julia, |root| {
+        let _ = std::fs::write(
+            root.join("Project.toml"),
+            "name = \"Example\"\nuuid = \"00000000-0000-0000-0000-000000000000\"\n",
+        );
+        let _ = std::fs::write(
+            root.join("Main.jl"),
+            "module Main\n\ngreet(name) = println(\"hi \", name)\n\nend\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires clojure-lsp"]
+fn clojure_handshake() {
+    handshake_with(Tool::ClojureLsp, LanguageId::Clojure, |root| {
+        let _ = std::fs::write(
+            root.join("deps.edn"),
+            "{:deps {org.clojure/clojure {:mvn/version \"1.12.0\"}}}\n",
+        );
+        let _ = std::fs::write(
+            root.join("core.clj"),
+            "(ns example.core)\n\n(defn greet [name] (println \"hi\" name))\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires ELP"]
+fn erlang_handshake() {
+    handshake_with(Tool::Elp, LanguageId::Erlang, |root| {
+        let _ = std::fs::write(root.join("rebar.config"), "{erl_opts, [debug_info]}.\n");
+        let _ = std::fs::write(
+            root.join("example.erl"),
+            "-module(example).\n-export([greet/1]).\n\ngreet(Name) -> io:format(\"hi ~p~n\", [Name]).\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires @vue/language-server"]
+fn vue_handshake() {
+    handshake_with(Tool::VueLs, LanguageId::Vue, |root| {
+        let _ = std::fs::write(
+            root.join("App.vue"),
+            "<template><div>{{ msg }}</div></template>\n\n<script setup lang=\"ts\">\nconst msg = \"hi\"\n</script>\n",
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires svelte-language-server"]
+fn svelte_handshake() {
+    handshake_with(Tool::SvelteLs, LanguageId::Svelte, |root| {
+        let _ = std::fs::write(
+            root.join("App.svelte"),
+            "<script>\nlet name = \"world\"\n</script>\n\n<h1>Hello {name}</h1>\n",
+        );
+    });
+}

@@ -101,6 +101,10 @@ pub enum LexMode {
     /// `indented` distinguishes an indented/heredoc form (`''…''` in Nix) from a
     /// quoted one (`"…"`), so the tokenizer knows which delimiter closes it.
     MultiLineString { indented: bool },
+    /// Inside a block pragma such as Haskell's `{-# … #-}`.
+    Pragma,
+    /// Inside a quoted string or atom that continues on the next line.
+    Quoted(char),
 }
 
 /// Which embedded sub-language an HTML region holds.
@@ -196,9 +200,27 @@ pub trait LanguageProvider: Send + Sync {
         None
     }
 
+    /// Whether generic buffer words may be merged into completion.
+    ///
+    /// Value-bearing configuration files (`.env`) disable this so a secret value
+    /// can never be suggested back as a completion; they supply their own
+    /// key-only candidates instead.
+    fn buffer_word_completion(&self) -> bool {
+        true
+    }
+
     /// The comment marker used by "toggle comment" and friends.
     fn line_comment(&self) -> &'static str {
         "//"
+    }
+
+    /// Whether the project scan should also match this provider's file names.
+    ///
+    /// Off by default: a recognised configuration file name such as
+    /// `Cargo.toml` must not add an incidental second language to every
+    /// project. Dockerfile opts in because its usual file has no extension.
+    fn scan_by_file_name(&self) -> bool {
+        false
     }
 }
 
@@ -278,6 +300,26 @@ impl ProviderRegistry {
         registry.register(Box::new(crate::language::dart::DartProvider));
         registry.register(Box::new(crate::language::elixir::ElixirProvider));
         registry.register(Box::new(crate::language::swift::SwiftProvider));
+        registry.register(Box::new(crate::language::dockerfile::DockerfileProvider));
+        registry.register(Box::new(crate::language::makefile::MakefileProvider));
+        registry.register(Box::new(crate::language::cmake::CMakeProvider));
+        registry.register(Box::new(crate::language::xml::XmlProvider));
+        registry.register(Box::new(crate::language::ini::IniProvider));
+        registry.register(Box::new(crate::language::env::EnvProvider));
+        registry.register(Box::new(crate::language::graphql::GraphqlProvider));
+        registry.register(Box::new(crate::language::protobuf::ProtobufProvider));
+        registry.register(Box::new(crate::language::solidity::SolidityProvider));
+        registry.register(Box::new(crate::language::diff::DiffProvider));
+        registry.register(Box::new(crate::language::zig::ZigProvider));
+        registry.register(Box::new(crate::language::terraform::TerraformProvider));
+        registry.register(Box::new(crate::language::r::RProvider));
+        registry.register(Box::new(crate::language::scala::ScalaProvider));
+        registry.register(Box::new(crate::language::haskell::HaskellProvider));
+        registry.register(Box::new(crate::language::julia::JuliaProvider));
+        registry.register(Box::new(crate::language::clojure::ClojureProvider));
+        registry.register(Box::new(crate::language::erlang::ErlangProvider));
+        registry.register(Box::new(crate::language::vue::VueProvider));
+        registry.register(Box::new(crate::language::svelte::SvelteProvider));
         registry
     }
 

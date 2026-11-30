@@ -122,6 +122,10 @@ pub mod ids {
     pub const NEW_PROJECT: &str = "project.new";
     pub const SETUP_PROJECT: &str = "project.setup";
     pub const CHANGED_FILES: &str = "git.changedFiles";
+    pub const GIT_BRANCH: &str = "git.branch";
+    pub const GIT_LOG: &str = "git.log";
+    pub const GIT_BLAME: &str = "git.blame";
+    pub const GIT_BRANCH_CREATE: &str = "git.branchCreate";
     pub const GIT_COMMIT: &str = "git.commit";
     pub const GIT_TOGGLE_STAGE: &str = "git.toggleStage";
     pub const DIFF: &str = "git.diff";
@@ -472,7 +476,7 @@ impl CommandRegistry {
             Command::new(DEBUG_STACK, "Debug: Stack Frames…", "Debug", None)
                 .describes("Inspect the stack of the stopped debuggee"),
             Command::new(DEBUG_VARIABLES, "Debug: Variables…", "Debug", None)
-                .describes("Inspect the variables captured at the last stop"),
+                .describes("Inspect scopes and expand nested values at the last stop"),
             Command::new(DEBUG_ADD_WATCH, "Debug: Add Watch…", "Debug", None)
                 .describes("Evaluate an expression at every stop"),
             Command::new(DEBUG_WATCHES, "Debug: Watch Expressions…", "Debug", None)
@@ -632,6 +636,15 @@ impl CommandRegistry {
                 .describes("Reopen a completed task's output from this session"),
             Command::new(CHANGED_FILES, "Changed Files…", "Git", Some("Ctrl+Shift+G"))
                 .describes("List the files changed in the working tree"),
+            Command::new(GIT_BRANCH, "Switch Branch…", "Git", None)
+                .describes("Switch to a local branch, or create one"),
+            Command::new(GIT_BRANCH_CREATE, "Create Branch…", "Git", None)
+                .describes("Create a new local branch and switch to it"),
+            Command::new(GIT_LOG, "Git History…", "Git", None)
+                .describes("Browse recent commits and open a commit's details"),
+            Command::new(GIT_BLAME, "Show Blame", "Git", None)
+                .describes("Annotate the active file with the commits that last changed each line")
+                .needs_doc(),
             Command::new(GIT_COMMIT, "Commit Changes…", "Git", Some("Ctrl+Shift+C"))
                 .describes("Stage all changes and commit with a message"),
             Command::new(GIT_TOGGLE_STAGE, "Stage / Unstage File", "Git", None)

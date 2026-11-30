@@ -556,7 +556,12 @@ while IFS= read -r header; do
       reply "{\"seq\":$seq,\"type\":\"response\",\"request_seq\":$req,\"success\":true,\"command\":\"scopes\",\"body\":{\"scopes\":[{\"name\":\"Locals\",\"variablesReference\":5}]}}"
       ;;
     variables)
-      reply "{\"seq\":$seq,\"type\":\"response\",\"request_seq\":$req,\"success\":true,\"command\":\"variables\",\"body\":{\"variables\":[{\"name\":\"x\",\"value\":\"42\",\"type\":\"int\"}]}}"
+      ref=$(printf '%s' "$body" | sed -n 's/.*"variablesReference":\([0-9]*\).*/\1/p')
+      if [ "$ref" = "9" ]; then
+        reply "{\"seq\":$seq,\"type\":\"response\",\"request_seq\":$req,\"success\":true,\"command\":\"variables\",\"body\":{\"variables\":[{\"name\":\"field\",\"value\":\"7\",\"type\":\"int\"}]}}"
+      else
+        reply "{\"seq\":$seq,\"type\":\"response\",\"request_seq\":$req,\"success\":true,\"command\":\"variables\",\"body\":{\"variables\":[{\"name\":\"x\",\"value\":\"42\",\"type\":\"int\"},{\"name\":\"obj\",\"value\":\"{...}\",\"type\":\"Obj\",\"variablesReference\":9}]}}"
+      fi
       ;;
     evaluate)
       reply "{\"seq\":$seq,\"type\":\"response\",\"request_seq\":$req,\"success\":true,\"command\":\"evaluate\",\"body\":{\"result\":\"42\",\"type\":\"int\",\"variablesReference\":0}}"
@@ -611,6 +616,46 @@ done
                 && variable.name == "x"
                 && variable.value == "42"),
         "variables should come from the adapter"
+    );
+    let tree = &app.debug.variable_tree;
+    let names: Vec<&str> = tree
+        .visible()
+        .iter()
+        .filter_map(|&index| tree.entry(index))
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["Locals", "x", "obj"]);
+    let object = (0..app.debug.variable_tree.len())
+        .find(|&index| {
+            app.debug
+                .variable_tree
+                .entry(index)
+                .is_some_and(|entry| entry.name == "obj")
+        })
+        .expect("obj in the tree");
+    app.overlay = Overlay::Variables;
+    app.debug.variable_tree.select_entry(object);
+    app.expand_variable();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline
+        && !app.debug.variable_tree.visible().iter().any(|&index| {
+            app.debug
+                .variable_tree
+                .entry(index)
+                .is_some_and(|entry| entry.name == "field")
+        })
+    {
+        app.poll_debug();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        app.debug.variable_tree.visible().iter().any(|&index| {
+            app.debug
+                .variable_tree
+                .entry(index)
+                .is_some_and(|entry| entry.name == "field" && entry.value == "7")
+        }),
+        "expanding obj should list its field"
     );
     let watch = app
         .debug

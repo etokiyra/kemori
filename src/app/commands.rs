@@ -20,6 +20,9 @@ impl App {
             PickerAction::HierarchyItem(index) => self.resolve_hierarchy_item(index),
             PickerAction::OpenLink(target) => self.open_link(target),
             PickerAction::DeletePath(path) => self.delete_path(&path),
+            PickerAction::SwitchBranch(branch) => self.checkout_branch(branch),
+            PickerAction::DeleteBranch(branch) => self.delete_branch(branch),
+            PickerAction::ShowCommit(hash) => self.show_commit(hash),
             PickerAction::ShowDiff { path, staged } => self.show_diff(path, Some(staged)),
             PickerAction::RunTask(task) => {
                 self.ensure_trust(super::trust::TrustIntent::RunTask(task))
@@ -198,6 +201,13 @@ impl App {
                     .commit_all(self.workspace.root().to_path_buf(), input.clone());
                 self.set_status(format!("Committing: {input}"));
             }
+            PromptKind::NewBranch => {
+                if let Err(message) = crate::git::valid_branch_name(&input) {
+                    self.set_error(message);
+                    return;
+                }
+                self.create_branch(input);
+            }
         }
     }
 
@@ -279,6 +289,10 @@ impl App {
             ids::REVOKE_TRUST => self.revoke_workspace_trust(),
             ids::REFRESH_PROBLEMS => self.refresh_project_problems(),
             ids::CHANGED_FILES => self.open_changed_files(),
+            ids::GIT_BRANCH => self.open_branch_picker(),
+            ids::GIT_BRANCH_CREATE => self.open_branch_create_prompt(),
+            ids::GIT_LOG => self.open_git_log(),
+            ids::GIT_BLAME => self.blame_active_file(),
             ids::GIT_COMMIT => self.commit_changes(),
             ids::GIT_TOGGLE_STAGE => self.toggle_stage_target(),
             ids::DIFF => self.diff_active_file(),
@@ -314,7 +328,7 @@ impl App {
             ids::DEBUG_PAUSE => self.debug_pause(),
             ids::DEBUG_STOP => self.debug_stop(),
             ids::DEBUG_STACK => self.debug_stack_picker(),
-            ids::DEBUG_VARIABLES => self.debug_variables_picker(),
+            ids::DEBUG_VARIABLES => self.debug_variables_view(),
             ids::DEBUG_ADD_WATCH => self.open_prompt(
                 PromptKind::DebugWatch,
                 "Watch expression",

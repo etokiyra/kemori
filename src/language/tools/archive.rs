@@ -1,4 +1,3 @@
-
 /// Refuse an archive whose entries could escape the extraction directory.
 ///
 /// GNU `tar` and Info-ZIP `unzip` sanitize `..` and absolute paths, but a
@@ -80,10 +79,37 @@ fn listing_from(
 
 /// Extract a `.tar.gz`/`.tar.xz`/`.zip` archive into `dest`.
 ///
+/// Shared tool directories (`tools/bin`) are merged so installing one native
+/// tool does not remove its siblings. Other destinations are replaced
+/// atomically.
+fn extract(archive: &Path, dest: &Path, strip: usize) -> Result<(), String> {
+    if shared_bin_dir().as_deref() == Some(dest) {
+        return extract_merged(archive, dest, strip);
+    }
+    extract_replacing(archive, dest, strip)
+}
+
+/// Extract into `tools/bin` while preserving other installed binaries.
+fn extract_merged(archive: &Path, dest: &Path, strip: usize) -> Result<(), String> {
+    let staging = temp_sibling(dest)?;
+    let _ = std::fs::remove_dir_all(&staging);
+    extract_replacing(archive, &staging, strip)?;
+    let result = move_directory_contents(&staging, dest);
+    let _ = std::fs::remove_dir_all(&staging);
+    result
+}
+
+/// The shared directory for single-binary native tools, if configured.
+fn shared_bin_dir() -> Option<std::path::PathBuf> {
+    tools_dir().map(|tools| tools.join("bin"))
+}
+
+/// Extract a `.tar.gz`/`.tar.xz`/`.zip` archive into `dest`, replacing it.
+///
 /// `tar` supports `--strip-components`; `unzip` does not, so a stripped zip is
 /// unpacked into a scratch directory and the leading path components are moved
 /// up by hand.
-fn extract(archive: &Path, dest: &Path, strip: usize) -> Result<(), String> {
+fn extract_replacing(archive: &Path, dest: &Path, strip: usize) -> Result<(), String> {
     // Unpack into a staging directory beside the destination, then promote it in
     // one same-filesystem rename. A failed extraction leaves the previous
     // installation untouched, and a failed promotion restores it.
@@ -304,4 +330,28 @@ fn move_directory_contents(from: &Path, to: &Path) -> Result<(), String> {
         })?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod archive_tests {
+    use super::*;
+
+    #[test]
+    fn moving_contents_preserves_sibling_binaries() {
+        let root = std::env::temp_dir().join(format!(
+            "kemori-archive-merge-{}",
+            std::process::id()
+        ));
+        let from = root.join("from");
+        let to = root.join("to");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(from.join("new-tool"), "new").unwrap();
+        std::fs::write(to.join("old-tool"), "old").unwrap();
+        move_directory_contents(&from, &to).unwrap();
+        assert_eq!(std::fs::read_to_string(to.join("old-tool")).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(to.join("new-tool")).unwrap(), "new");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

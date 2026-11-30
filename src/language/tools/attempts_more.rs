@@ -575,6 +575,9 @@ fn java_debug_attempts() -> Vec<InstallAttempt> {
 /// The phar is a single verified file with a `#!/usr/bin/env php` shebang; only
 /// a PHP runtime is required, not Composer or a project install.
 fn php_cs_fixer_attempts() -> Vec<InstallAttempt> {
+    if locate("php").is_none() {
+        return Vec::new();
+    }
     let Some(tools) = tools_dir() else {
         return Vec::new();
     };
@@ -630,4 +633,71 @@ fn google_java_format_attempts() -> Vec<InstallAttempt> {
             InstallStep::MakeExecutable { path: dest },
         ],
     )]
+}
+
+/// Install ktlint's self-contained launcher, which runs the appended jar
+/// through `java`.
+fn ktlint_attempts() -> Vec<InstallAttempt> {
+    if locate("java").is_none() {
+        return Vec::new();
+    }
+    let Some(tools) = tools_dir() else {
+        return Vec::new();
+    };
+    let dest = tools.join("bin/ktlint");
+    vec![InstallAttempt::managed(
+        "the official ktlint launcher",
+        vec![
+            InstallStep::GithubRelease {
+                repo: "pinterest/ktlint".to_string(),
+                tag: KTLINT_VERSION.to_string(),
+                asset: "ktlint".to_string(),
+                dest: dest.clone(),
+            },
+            InstallStep::MakeExecutable { path: dest },
+        ],
+    )]
+}
+
+/// Install CSharpier as a Kemori-local .NET tool.
+///
+/// The first strategy uses an installed `dotnet`; the second provisions the
+/// pinned .NET SDK first. `--tool-path` keeps the tool out of the user's global
+/// tool directory.
+fn csharpier_attempts() -> Vec<InstallAttempt> {
+    let Some(tools) = tools_dir() else {
+        return Vec::new();
+    };
+    let tool_path = tools.join("csharpier");
+    let install = InstallCommand::with_args(
+        "dotnet",
+        vec![
+            "tool".to_string(),
+            "install".to_string(),
+            "--tool-path".to_string(),
+            tool_path.to_string_lossy().into_owned(),
+            "--version".to_string(),
+            CSHARPIER_VERSION.to_string(),
+            "csharpier".to_string(),
+        ],
+    );
+    let mut attempts = vec![InstallAttempt::one("dotnet tool", install.clone())];
+    if let (Some(dotnet), Some(downloads)) = (dotnet_dir(), downloads_dir()) {
+        let archive = downloads.join("dotnet-sdk.tar.gz");
+        attempts.push(InstallAttempt::managed(
+            "the .NET SDK and CSharpier",
+            vec![
+                InstallStep::DotnetSdk {
+                    dest: archive.clone(),
+                },
+                InstallStep::Extract {
+                    archive,
+                    dest: dotnet,
+                    strip: 0,
+                },
+                InstallStep::Run(install),
+            ],
+        ));
+    }
+    attempts
 }

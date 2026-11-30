@@ -1,11 +1,144 @@
 # NEXT — the working plan for turning Kemori into a full IDE
 
-**Status snapshot:** 2026-11-29, version 3.2.1 plus unreleased work.
-**Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (775 library tests, 52 render tests, plus tooling suites with ignored live tests).
-**Release status:** `kemori` 3.2.1 is on crates.io, docs.rs and the GitHub `v3.2.1` release. AUR publication remains blocked because AUR account registration is disabled; the packaging sources are ready to refresh when registration reopens.
+**Status snapshot:** 2026-11-30, version 3.3.0 checkpoint.
+**Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (1016 library tests, 55 render tests, plus tooling suites with ignored live tests). The provisioned `docker-langserver`, `neocmakelsp`, `lemminx`, `protols`, `nomicfoundation-solidity-language-server`, `zls`, `terraform-ls`, `clojure-lsp`, `elp`, `vue-language-server` and `svelte-language-server` completed live LSP handshakes on Linux glibc x86_64, `cmake-format` formatted a snapshot through stdin, `xmllint --format`, `zig fmt --stdin`, `terraform fmt -`, `scalafmt 3.11.5 --stdin`, `fourmolu 0.21.0.0 --stdin-input-file`, `cljfmt fix -q -` and `efmt -` were checked the same way, Prettier formatted GraphQL, Solidity, Vue SFCs and Svelte components through managed Node.js, and `clang-format` formatted a `.proto` snapshot. R's `languageserver` is wired but not live-verified (no R runtime on the audit host), Metals is wired for discovery but not live-verified (no JVM/Coursier stack on the audit host), HLS is wired for discovery but not live-verified (no GHC/Cabal/Stack toolchain on the audit host), and Julia's LanguageServer.jl/`jlfmt` are wired for discovery but not live-verified (no Julia runtime on the audit host).
+**Release status:** `v3.3.0` is the Phase 3 / Git checkpoint. The repository, tag and release notes are ready; crates.io and AUR publication are not part of this checkpoint. AUR publication remains blocked because AUR account registration is disabled.
 
 ### What this session completed
 
+- **Git blame.** **Show Blame** annotates the active file with short commit,
+  author, date and source line in a scrollable read-only overlay, loaded on the
+  background worker.
+- **Git history and commit details.** A **Git History…** picker lists recent
+  commits and opens a scrollable read-only `git show` view. Both the log and
+  details load on the background worker.
+- **Git branch management.** A **Switch Branch…** picker lists local branches,
+  marks the current one and creates new branches. `d` deletes a selected
+  non-current branch. Branch listing, switching, creation and deletion all run
+  on the background worker.
+- **Svelte is a full-contract language.** `.svelte` components are highlighted
+  through the HTML/JavaScript/CSS tokenizers with Svelte block-marker
+  highlighting, block/rune completion, template-id and script-declaration
+  symbols, tag diagnostics, hover and within-file navigation.
+  `svelte-language-server` is provisioned through managed Node.js for semantic
+  features, and Prettier formats through the provisioned Svelte plugin.
+- **Vue is a full-contract language.** `.vue` SFCs are highlighted through the
+  HTML/JavaScript/CSS tokenizers, with Vue tag/directive/Composition API
+  completion, template-id and script-declaration symbols, tag diagnostics,
+  hover and within-file navigation. Volar is provisioned through managed
+  Node.js for semantic features, and Prettier formats the SFC.
+- **Erlang is a full-contract language.** It is detected by extension,
+  highlighted (attributes, keywords, macros, strings, quoted atoms, character
+  literals, numbers and operators), outlined by modules, records, macros,
+  types, specs, callbacks and function clauses, completed, hovered and
+  delimiter-checked, with within-file definition/reference navigation. Kemori
+  provisions native `elp` and `efmt` (no Erlang runtime needed); `rebar.config`
+  adds `rebar3 compile`, `rebar3 eunit` and `rebar3 ct` tasks.
+- **Clojure is a full-contract language.** It is detected by extension,
+  highlighted (special forms, core functions, keywords, regex/character
+  literals, dispatch macros), outlined by namespaces, vars, functions, macros,
+  protocols, records/types and multimethods, completed, hovered and
+  delimiter-checked, with within-file definition/reference navigation. Kemori
+  provisions native `clojure-lsp` and `cljfmt`; `project.clj` adds `lein test`,
+  and a `deps.edn` with a `:test` alias adds `clojure -M:test`.
+- **Julia is a full-contract language (Julia runtime prerequisite).** It is
+  detected by extension, highlighted (keywords, types, nested comments, triple
+  strings, command/character literals, macros), outlined by module/struct/type/
+  function/macro/const declarations and top-level bindings, completed, hovered
+  and delimiter-checked, with within-file definition/reference navigation.
+  LanguageServer.jl is discovered through Julia, and `jlfmt` from the
+  JuliaFormatter CLI app formats; both need the user's Julia runtime/packages.
+  `Project.toml` adds `Pkg.instantiate()`/`Pkg.test()` tasks.
+- **Haskell is a full-contract language (HLS prerequisite).** It is detected by
+  extension, highlighted (keywords, types, nested comments, block pragmas,
+  strings, literals), outlined by module/data/newtype/type/class/pattern
+  declarations and top-level functions/values, completed, hovered and
+  delimiter-checked, with within-file definition/reference navigation. Kemori
+  provisions native `fourmolu 0.21.0.0` for regular `.hs` files and discovers
+  an existing HLS install; HLS needs a matching GHC/Cabal/Stack toolchain.
+  Literate `.lhs` prose is ignored for symbols/diagnostics, and fourmolu
+  refuses literate input. `stack.yaml` adds `stack build`/`stack test`; a
+  `.cabal` file adds `cabal build`/`cabal test`.
+- **Scala is a full-contract language (Metals prerequisite).** It is detected by
+  extension, highlighted (keywords, types, nested comments, triple strings,
+  annotations), outlined by package/class/trait/object/enum/def/val/type
+  declarations, completed, hovered and delimiter-checked, with within-file
+  definition/reference navigation. Kemori provisions native `scalafmt 3.11.5`
+  and discovers an existing Metals install for semantic features; Metals' JVM,
+  Coursier and Bloop stack is a documented prerequisite.
+- **R is a full-contract language (server prerequisite).** It is detected by
+  extension, highlighted (keywords, constants, `%op%`, strings, numbers,
+  comments), outlined by assignments/functions/classes, completed, hovered and
+  delimiter-checked. The user-installed `languageserver` package adds semantic
+  navigation through `Rscript`; Kemori does not install R or touch its libraries.
+- **Terraform/HCL is a full-contract language.** It is detected by extension,
+  highlighted (resources, variables, modules, attributes, heredocs, functions),
+  outlined by addresses, completed, hovered and label-checked. The pinned
+  `terraform-ls` adds navigation and rename; `terraform fmt` and
+  init/validate/plan tasks require the Terraform CLI.
+- **Zig is a full-contract language.** It is detected by extension, highlighted
+  (keywords, types, builtins, strings, comments), outlined by declarations,
+  completed, hovered and delimiter-checked. The pinned native `zls` adds
+  navigation and rename; `zig fmt` and `zig build`/`build test` require the Zig
+  toolchain, which is a documented prerequisite.
+- **Diff/patch is a first-class display language.** It is detected by extension,
+  highlighted (file/hunk headers, metadata, added/removed lines), outlined by
+  file and hunk, completed and checked for malformed hunk headers. No formatter
+  or server; application stays with Git.
+- **Solidity is a full-contract language.** It is detected by extension,
+  highlighted (contracts, functions, types, addresses, units, comments),
+  outlined, completed, hovered and delimiter-checked. The pinned Nomic Foundation
+  server adds navigation, rename and semantic completion; Prettier with the
+  Solidity plugin formats contracts.
+- **Protobuf is a full-contract schema language.** It is detected by extension,
+  highlighted (messages, enums, services, RPCs, scalars, options, comments),
+  outlined, completed, hovered and delimiter-checked. The pinned `protols`
+  server provides navigation, rename and formatting; `clang-format` is the
+  formatter prerequisite.
+- **GraphQL is a full-contract config language.** It is detected by extension,
+  highlighted (definitions, operations, variables, directives, strings, block
+  strings, comments), outlined by type/operation/fragment, completed, hovered
+  and delimiter-checked. Prettier formats it; the official server is not wired
+  because it requires a `graphql-config`.
+- **`.env` is a value-blind config language.** It is detected by name and
+  extension, highlighted, outlined by key, completed with keys and syntax,
+  hovered and diagnosed — but every analysis surface keeps values out: hover
+  says the value is hidden, diagnostics never quote one, symbols and completions
+  are key-only, and generic buffer-word completion is disabled. No server or
+  formatter.
+- **INI is a full-contract config language.** It is detected by extension and
+  known file name, highlighted (sections, keys, separators, values, comments),
+  outlined by section and key, completed, hovered and diagnosed for malformed
+  headers, duplicate keys and unterminated quotes. No server or formatter is
+  available; `.conf` is not claimed broadly.
+- **XML is a full-contract markup language.** It is detected by extension,
+  highlighted (tags, attributes, values, comments, CDATA and entities), outlined
+  by keyed elements, completed, hovered and diagnosed for mismatched or unclosed
+  tags. The pinned native LemMinX server adds schema-aware intelligence;
+  `xmllint --format` is the formatter.
+- **CMake is a full-contract build language.** It is detected by name or
+  extension, highlighted (commands, variables, bracket arguments, conditions),
+  outlined by function/target/option, completed, hovered and delimiter-checked.
+  The pinned `neocmakelsp` installs with cargo and `cmake-format` with Python;
+  `CMakeLists.txt` adds Configure/Build/Test tasks.
+- **Makefile is a full-contract config language.** It is detected by name or
+  extension, highlighted (targets, assignments, directives, references),
+  outlined by target, completed, hovered and diagnosed for duplicate targets or
+  an orphan recipe. Its targets become `make <target>` tasks; there is no
+  maintained language server or formatter, so the built-in provider is the whole
+  analysis.
+- **Dockerfile is a full-contract language.** It is detected by name or
+  extension, highlighted, outlined by build stage, completed, hovered and
+  structurally diagnosed; the pinned `docker-langserver` brings formatting,
+  definition, references, rename and semantic highlighting. Its live LSP
+  handshake was verified on Linux glibc.
+- **The debugger has a real variable tree.** **Debug: Variables…** shows scopes
+  and nested values; a variable with children is fetched on demand, `←` collapses,
+  `c` copies a value and `r` refreshes the stop. It is keyboard-first and leaves
+  the Debug Console for adapter output.
+- **Every formatter is provisioned.** Ruff, SQLFluff, Stylua, RuboCop,
+  PHP-CS-Fixer, google-java-format, ktlint and CSharpier install from Language
+  Setup with pinned versions; Swift's `swift-format` ships with the toolchain.
 - **Java and Ruby attach are wired.** Java attaches to an existing JDWP
   `host:port`: the running JDT LS starts a java-debug session, Kemori connects to
   its returned port and sends `attach`, and a process id is refused with the
@@ -34,7 +167,7 @@
   (`gdb -i=dap`) plans are inferred; other adapters can be named through
   `KEMORI_DEBUG_ADAPTER`. A shell mock adapter exercises the full stop → stack →
   scopes → variables path in the normal test suite. Adapter provisioning,
-  watch/conditional breakpoints and a dedicated variable tree remain.
+  watch/conditional breakpoints and the variable tree have since shipped.
 - **Editor convenience commands.** Palette actions now convert a file to LF or
   CRLF line endings (written on the next save without rewriting the rope, so undo
   stays valid), trim trailing spaces and tabs as one undoable edit, and add a
@@ -214,8 +347,7 @@
   diagnostics and workspace trust are all implemented, and Phase 0's
   oversized-file splits are complete.
 
-> Next action: provision the Kotlin and C# formatters, then add a dedicated
-> variable tree.
+> Next action: continue Phase 4 with stash, amend and conflict resolution.
 
 
 - **Released 3.1.0.** crates.io, docs.rs and the GitHub `v3.1.0` release carry
@@ -505,13 +637,9 @@ workspace switcher. The 2.1.0 commit added no new files under `tests/`.
 
 ### Language breadth
 
-The matrix has 27 languages. Missing high-demand languages include:
+The matrix has 47 languages. Missing high-demand languages include:
 
-- Zig, R, Scala, Haskell, Julia, Clojure, Erlang;
-- Vue, Svelte, Astro;
-- Terraform/HCL;
-- Dockerfile, Makefile, CMake, XML, INI, `.env`, GraphQL, Protobuf, Solidity,
-  diff/patch.
+- Astro;
 
 But adding highlighters is not the priority. The core languages already in the
 matrix have gaps in formatters, run/test tasks and debugging. Fill those first.
@@ -600,9 +728,9 @@ jump to errors, replace across the project, all without config.
 
 ### Phase 2 — Language intelligence depth
 
-**Status:** in progress — editor depth, formatter coverage, the DAP debugger,
-adapter provisioning and attach, and the main LSP intelligence features have
-landed. Remaining: formatter provisioning and a dedicated variable tree.
+**Status:** complete — editor depth, every listed formatter, the DAP debugger,
+adapter provisioning and attach, the variable tree, and the main LSP
+intelligence features have landed.
 
 **Goal:** the editor and LSP feel like a modern IDE, not a collection of pickers.
 
@@ -641,14 +769,14 @@ landed. Remaining: formatter provisioning and a dedicated variable tree.
       Lua, SQL, Java and C# where the server does not already format.
       *Shipped through installed tools: Python (ruff/black), Lua (stylua), Swift
       (swift-format), Java (google-java-format), Ruby (RuboCop), Kotlin (ktlint),
-      SQL (SQLFluff), PHP (PHP-CS-Fixer) and C# (CSharpier). Ruff, SQLFluff,
-      Stylua, RuboCop, PHP-CS-Fixer and google-java-format are now provisioned
-      with pinned versions; Kotlin and C# formatters remain discovery-only.*
+      SQL (SQLFluff), PHP (PHP-CS-Fixer) and C# (CSharpier). Every listed
+      formatter is now provisioned with a pinned version (Swift's `swift-format`
+      comes with the managed toolchain).*
 - [x] **Real DAP debugger.** Sessions, breakpoints (conditional/log), stack,
       scopes, variables, watch, stepping, output, attach/launch.
       *Shipped: sessions, conditional and log breakpoints, stack, scopes,
-      variables, watch expressions, stepping, output, launch and stop. A
-      dedicated variable tree remains.*
+      variables, watch expressions, stepping, output, launch and stop. The
+      variable tree loads nested values on demand.*
 - [x] **Zero-config adapters** by language/project: Python `debugpy`, Go `dlv`,
       Rust/C/C++/Swift `lldb-dap`/codelldb, JS/TS `js-debug`, Java
       `java-debug`, C# `netcoredbg`, Ruby `rdbg`, PHP Xdebug, Dart VM service.
@@ -673,6 +801,8 @@ breakpoint, step and inspect variables with no launch configuration.
 
 ### Phase 3 — Universal language coverage
 
+**Status:** done — every Tier 1 language and config/file language is complete.
+
 Add a small number of languages to the **full** contract, not twenty partial
 ones.
 
@@ -691,8 +821,70 @@ ones.
 
 **Tier 1 config/file languages**
 
-- Dockerfile, Makefile, CMake, XML, INI, `.env`, GraphQL, Protobuf, Solidity,
-  diff/patch.
+- [x] Dockerfile — provider (highlight, diagnostics, stage symbols, completion,
+      hover), detection by name and extension, pinned `docker-langserver` with an
+      ignored handshake test, matrix and README rows. Formatting comes from the
+      server; there is no project marker, run task or debug plan because a
+      Dockerfile is a build file, not a project language.
+- [x] Makefile — provider (highlight, diagnostics, target symbols, completion,
+      hover), detection by name and `.mk`/`.make`, opt-in project scan, and
+      `make <target>` tasks. No maintained server or formatter; documented.
+- [x] CMake — provider (highlight, diagnostics, function/target/option symbols,
+      completion, hover), detection by `CMakeLists.txt` and `.cmake`, pinned
+      `neocmakelsp` with an ignored handshake test, provisioned `cmake-format`,
+      and Configure/Build/Test tasks.
+- [x] XML — provider (tags, attributes, comments, CDATA, keyed symbols,
+      mismatched-tag diagnostics), detection by extension, pinned native LemMinX
+      and discovered `xmllint` formatting.
+- [x] INI — provider (sections, keys, comments, values, symbols, duplicate-key
+      diagnostics), detection by `.ini`/`.cfg`/`.properties` and known names.
+- [x] Env — value-blind provider (keys, comments, values, symbols,
+      malformed/duplicate diagnostics), detection by `.env` names and `.env`
+      extension, buffer-word completion disabled.
+- [x] GraphQL — provider (definitions, operations, variables, directives, block
+      strings, symbols, delimiter diagnostics), Prettier formatting, no server
+      because it requires a graphql-config.
+- [x] Protobuf — provider (messages, enums, services, RPCs, scalars, comments),
+      pinned `protols` with an ignored handshake test, discovered `clang-format`.
+- [x] Solidity — provider (contracts, functions, types, addresses, comments),
+      pinned Nomic Foundation server, Prettier Solidity plugin.
+- [x] Diff/patch — provider (headers, hunks, added/removed lines, symbols,
+      hunk diagnostics), detection by `.diff`/`.patch`.
+- [x] Zig — provider (keywords, types, builtins, declarations, symbols), pinned
+      native zls, `zig fmt` and `zig build`/`test` tasks (Zig toolchain
+      prerequisite).
+- [x] Terraform/HCL — provider (blocks, labels, attributes, heredocs, symbols,
+      label diagnostics), pinned `terraform-ls`, `terraform fmt` and
+      init/validate/plan tasks (Terraform CLI prerequisite).
+- [x] R — provider (keywords, constants, `%op%`, assignments, functions, classes,
+      symbols), discovered `languageserver` through `Rscript` (R runtime and
+      package prerequisite; not provisioned).
+- [x] Scala — provider (keywords, types, nested comments, triple strings,
+      classes/traits/objects/enums/defs, symbols), pinned native `scalafmt`,
+      discovered Metals (JVM/Coursier/Bloop prerequisite), `sbt compile`/`test`
+      tasks.
+- [x] Haskell — provider (keywords, types, nested comments, pragmas, modules,
+      data/newtype/type/class/pattern declarations, top-level definitions),
+      pinned native `fourmolu`, discovered HLS (GHC/Cabal/Stack prerequisite),
+      `stack`/`cabal` build and test tasks.
+- [x] Julia — provider (keywords, types, nested comments, triple strings,
+      command/character literals, macros, modules/structs/types/functions/
+      constants), discovered LanguageServer.jl and `jlfmt` (Julia runtime
+      prerequisite), `Pkg.instantiate()`/`Pkg.test()` tasks.
+- [x] Clojure — provider (special forms, core functions, keywords, regex/char
+      literals, dispatch macros, namespaces/defs/protocols/records), pinned
+      native `clojure-lsp` and `cljfmt`, `lein`/`clojure` test tasks.
+- [x] Erlang — provider (attributes, keywords, macros, strings, quoted atoms,
+      modules/records/types/specs/functions), pinned native `elp` and `efmt`,
+      `rebar3` build/eunit/ct tasks.
+- [x] Vue — provider (HTML template, JavaScript/TypeScript script and CSS style
+      via the existing tokenizers, Vue directives and Composition API,
+      template/script symbols), provisioned Volar and Prettier through managed
+      Node.js.
+- [x] Svelte — provider (HTML template, JavaScript/TypeScript script and CSS
+      style via the existing tokenizers, Svelte block markers, blocks and runes,
+      template/script symbols), provisioned Svelte LS and Prettier plugin
+      through managed Node.js.
 
 For each language, the completion checklist is:
 
@@ -716,8 +908,12 @@ so "Complete" means the development loop works.
 
 ### Phase 4 — Workflow and workspace depth
 
-- [ ] Git branch create/switch/delete, log/history, blame, stash, amend,
-      per-hunk staging, conflict resolution.
+**Status:** in progress.
+
+- [x] Git branch create/switch/delete.
+- [x] Git log/history picker and read-only commit details.
+- [x] Git blame view.
+- [ ] Git stash, amend, per-hunk staging, conflict resolution.
 - [ ] Persist multi-root workspaces; unified tree/search/problems; LSP
       workspace folders.
 - [ ] Restore split panes, pane focus and a reopen-closed-tab stack.
@@ -739,14 +935,13 @@ so "Complete" means the development loop works.
 
 ## 5. Suggested next commits
 
-1. `feat(language): provision ktlint and csharpier`
-2. `feat(debug): add a dedicated variable tree with expandable scopes`
-3. `feat(language): add Zig, Dockerfile and Terraform to the full contract`
-4. `feat(workspace): persist multi-root workspaces and unify search/problems`
+1. `feat(git): add stash and amend views`
+2. `feat(workspace): persist multi-root workspaces and unify search/problems`
+3. `feat(editor): restore split panes, pane focus and reopen-closed tabs`
+4. `feat(cli): support file:line, --diff and --wait`
 
-The real debugger, adapter provisioning and attach are done; the next debugger
-depth is a variable tree. Provisioning the formatters closes the last Phase 2
-gap before language breadth.
+Phases 1–3 are complete. Phase 4 started with async branch create/switch/delete;
+the next Git work is stash, amend, per-hunk staging and conflict resolution.
 
 ---
 
@@ -845,6 +1040,7 @@ Keep this table current so the next session knows where to resume.
 | Release 3.1.0 | done | 36c349e | crates.io, docs.rs, GitHub release with four tarballs, deb/rpm and verified checksums |
 | Release 3.2.0 | done | v3.2.0 | Superseded by 3.2.1 after a musl-only test failure; crates.io and GitHub assets remain published |
 | Release 3.2.1 | done | v3.2.1 | Fixes the musl netcoredbg test; crates.io, docs.rs and GitHub release |
+| Release 3.3.0 | checkpoint | v3.3.0 | Phase 3 complete, Git branch/history/blame, docs and tests refreshed |
 | AUR publication | blocked | dd64f6b | AUR account registration is disabled; packages remain at 3.0.0 and cannot be pushed until registration reopens |
 | 1. Bottom panel | done | 3f1083e | Problems, Output and Debug Console; `Ctrl+J`, tab switching, resize, per-tab state |
 | 1. Integrated terminal | done | unreleased | PTY via `libc`, four-tab panel, sessions, scrollback, copy/paste, resize, process-group shutdown |
@@ -856,12 +1052,13 @@ Keep this table current so the next session knows where to resume.
 | 1. Workspace trust | done | unreleased | Per-root `trust.json`; tasks, debug preview and terminal gated |
 | 2. LSP depth | done | unreleased | All feature requests, lifecycle (folders/progress/cancel/save/watched files) and completion depth shipped |
 | 2. Editor depth | done | unreleased | Snippets with tab stops, persistent undo, format on save, column selection, search in selection, replace preview, large-file mode, read-only toggle, trim/newline/line-ending commands |
-| 2. Formatter gaps | partial | unreleased | All listed languages wired through installed tools; Ruff, SQLFluff, Stylua, RuboCop, PHP-CS-Fixer and google-java-format are provisioned; Kotlin and C# remain discovery-only |
-| 2. Real DAP debugger | partial | v3.2.0 | Sessions, conditional/log breakpoints, watch, stack/scopes/variables, stepping, launch/stop; a dedicated variable tree remains |
+| 2. Formatter gaps | done | unreleased | Every listed formatter is pinned and provisioned; Swift's ships with the managed toolchain |
+| 2. Real DAP debugger | done | unreleased | Sessions, conditional/log breakpoints, watch, stack/scopes/variables, stepping, launch/stop/attach and an expandable variable tree |
+| 2. Variable tree | done | unreleased | Scopes and nested values, on-demand children, copy, refresh |
 | 2. Debug-adapter provisioning | done | unreleased | `DebugAdapter` purpose; pinned `debugpy`, `dlv`, `js-debug`, `netcoredbg`, `java-debug`, Ruby `debug`, `php-debug`; Dart SDK adapter; lldb-dap discovery for native/Swift |
 | 2. DAP attach | done | unreleased | Prompt + attach plans for Python/Go/JS/TS/C#/PHP/Dart; Java through JDT LS and Ruby through rdbg's open port; native/Swift attach remains |
-| 3. Language expansion | not started | — | — |
-| 4. Git/workspace depth | not started | — | — |
+| 3. Language expansion | done | unreleased | Config/file languages plus Zig, Terraform, R, Scala, Haskell, Julia, Clojure, Erlang, Vue and Svelte |
+| 4. Git/workspace depth | in progress | unreleased | Branch management, git history/commit details and blame done; stash, amend, per-hunk staging, conflicts, multi-root/workspace depth and CLI/installer items remain |
 | 5. Performance/quality | not started | — | — |
 
 When a phase starts, change its status to `in progress` and add the branch or

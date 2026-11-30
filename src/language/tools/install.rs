@@ -264,6 +264,7 @@ fn managed_path() -> Option<String> {
         dirs.push(tools.join("kotlin-jdk/bin"));
         dirs.push(tools.join("jdk/bin"));
         dirs.push(tools.join("dotnet"));
+        dirs.push(tools.join("csharpier"));
     }
     if dirs.is_empty() {
         return None;

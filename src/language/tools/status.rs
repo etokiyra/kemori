@@ -123,6 +123,6 @@ fn is_user_bin_program(program: &str) -> bool {
 fn is_kemori_provided_program(program: &str) -> bool {
     matches!(
         program,
-        "elixir" | "mix" | "erl" | "escript" | "go" | "cargo"
+        "elixir" | "mix" | "erl" | "escript" | "go" | "cargo" | "dotnet"
     )
 }

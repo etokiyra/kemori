@@ -61,6 +61,46 @@ pub enum LanguageId {
     Elixir,
     /// Swift sources.
     Swift,
+    /// Dockerfiles and Containerfiles.
+    Dockerfile,
+    /// Makefiles and GNU make fragments.
+    Makefile,
+    /// CMake build scripts.
+    CMake,
+    /// XML documents, schemas and transformations.
+    Xml,
+    /// INI-style configuration files.
+    Ini,
+    /// Dotenv environment files.
+    Env,
+    /// GraphQL queries, mutations, fragments and schemas.
+    Graphql,
+    /// Protocol Buffer schemas.
+    Protobuf,
+    /// Solidity smart contracts.
+    Solidity,
+    /// Unified diffs and patch files.
+    Diff,
+    /// Zig source and build files.
+    Zig,
+    /// Terraform/HCL configuration.
+    Terraform,
+    /// R source and packages.
+    R,
+    /// Scala source and build definitions.
+    Scala,
+    /// Haskell source and literate Haskell.
+    Haskell,
+    /// Julia source and packages.
+    Julia,
+    /// Clojure source, scripts and EDN data.
+    Clojure,
+    /// Erlang source, headers and build files.
+    Erlang,
+    /// Vue single-file components.
+    Vue,
+    /// Svelte components.
+    Svelte,
     /// Used when detection could not reach a confident answer.
     #[default]
     Unknown,
@@ -68,7 +108,7 @@ pub enum LanguageId {
 
 impl LanguageId {
     /// Every language Kemori understands today. Keep this in sync with [`crate::language::provider`].
-    pub const ALL: [LanguageId; 27] = [
+    pub const ALL: [LanguageId; 47] = [
         LanguageId::Rust,
         LanguageId::Go,
         LanguageId::Python,
@@ -96,6 +136,26 @@ impl LanguageId {
         LanguageId::Dart,
         LanguageId::Elixir,
         LanguageId::Swift,
+        LanguageId::Dockerfile,
+        LanguageId::Makefile,
+        LanguageId::CMake,
+        LanguageId::Xml,
+        LanguageId::Ini,
+        LanguageId::Env,
+        LanguageId::Graphql,
+        LanguageId::Protobuf,
+        LanguageId::Solidity,
+        LanguageId::Diff,
+        LanguageId::Zig,
+        LanguageId::Terraform,
+        LanguageId::R,
+        LanguageId::Scala,
+        LanguageId::Haskell,
+        LanguageId::Julia,
+        LanguageId::Clojure,
+        LanguageId::Erlang,
+        LanguageId::Vue,
+        LanguageId::Svelte,
     ];
 
     /// A human readable display name.
@@ -128,6 +188,26 @@ impl LanguageId {
             LanguageId::Dart => "Dart",
             LanguageId::Elixir => "Elixir",
             LanguageId::Swift => "Swift",
+            LanguageId::Dockerfile => "Dockerfile",
+            LanguageId::Makefile => "Makefile",
+            LanguageId::CMake => "CMake",
+            LanguageId::Xml => "XML",
+            LanguageId::Ini => "INI",
+            LanguageId::Env => "Env",
+            LanguageId::Graphql => "GraphQL",
+            LanguageId::Protobuf => "Protobuf",
+            LanguageId::Solidity => "Solidity",
+            LanguageId::Diff => "Diff",
+            LanguageId::Zig => "Zig",
+            LanguageId::Terraform => "Terraform",
+            LanguageId::R => "R",
+            LanguageId::Scala => "Scala",
+            LanguageId::Haskell => "Haskell",
+            LanguageId::Julia => "Julia",
+            LanguageId::Clojure => "Clojure",
+            LanguageId::Erlang => "Erlang",
+            LanguageId::Vue => "Vue",
+            LanguageId::Svelte => "Svelte",
             LanguageId::Unknown => "Plain Text",
         }
     }
@@ -162,6 +242,26 @@ impl LanguageId {
             LanguageId::Dart => "dart",
             LanguageId::Elixir => "elixir",
             LanguageId::Swift => "swift",
+            LanguageId::Dockerfile => "dockerfile",
+            LanguageId::Makefile => "makefile",
+            LanguageId::CMake => "cmake",
+            LanguageId::Xml => "xml",
+            LanguageId::Ini => "ini",
+            LanguageId::Env => "env",
+            LanguageId::Graphql => "graphql",
+            LanguageId::Protobuf => "protobuf",
+            LanguageId::Solidity => "solidity",
+            LanguageId::Diff => "diff",
+            LanguageId::Zig => "zig",
+            LanguageId::Terraform => "terraform",
+            LanguageId::R => "r",
+            LanguageId::Scala => "scala",
+            LanguageId::Haskell => "haskell",
+            LanguageId::Julia => "julia",
+            LanguageId::Clojure => "clojure",
+            LanguageId::Erlang => "erlang",
+            LanguageId::Vue => "vue",
+            LanguageId::Svelte => "svelte",
             LanguageId::Unknown => "text",
         }
     }

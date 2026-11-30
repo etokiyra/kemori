@@ -155,6 +155,16 @@ this file, and add or change a test.
   first user: **PLS** (no `Coro` dependency, so it builds on current Perls) is
   preferred, with `Perl::LanguageServer` discovered as a fallback. The editor
   still tracks one running server per language.
+- **Value-bearing files can suppress buffer-word completion.** Generic buffer
+  words are useful everywhere else, but `.env` values must never appear as
+  completion candidates, so the provider opts out and supplies key-only
+  candidates itself. Hover, symbols and diagnostics follow the same rule: keys
+  are public, values are hidden.
+- **The cheap project scan is extension-first, with opt-in file names.** A
+  provider may ask the project scan to match its descriptor's file names
+  (`Dockerfile` does, because its usual name has no extension). File names are
+  ignored for every other provider so a recognised configuration file such as
+  `Cargo.toml` does not add an incidental second language to every project.
 - **The support contract is explicit and tiered.** A language is Complete,
   Complete-with-a-prerequisite, Offline only or Platform-limited, and the claim
   must match the code; "an LSP starts" is not enough. The contract, the
@@ -322,10 +332,14 @@ this file, and add or change a test.
   `stackTrace`; the top frame requests `scopes`; each scope requests
   `variables`; every watch expression is evaluated in the top frame. Results are
   appended to the Debug Console and kept in app state so **Stack Frames…** can
-  jump to a source line, **Variables…** can list values and **Watch
-  Expressions…** can show the last result. Reverse adapter requests (for example
-  `runInTerminal`) are answered with an explicit failure rather than left
-  hanging.
+  jump to a source line and **Watch Expressions…** can show the last result.
+  Reverse adapter requests (for example `runInTerminal`) are answered with an
+  explicit failure rather than left hanging.
+- **The variable tree is a flat node arena with lazy children.** Each scope is a
+  root; a variable with a `variablesReference` is expanded by requesting its
+  children and appending them to the arena, so opening the overlay never blocks
+  the event loop. The tree lives in debugger state rather than the overlay, which
+  keeps it stable while the user opens and closes the view or steps.
 - **Breakpoints are data, not just markers.** A breakpoint can carry a condition
   or a log message; both are sent in `setBreakpoints` as `condition` and
   `logMessage`, and the gutter draws a diamond for either. Toggling the

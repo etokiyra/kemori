@@ -23,7 +23,10 @@ impl App {
             Overlay::Settings(_) => return,
             Overlay::DirPicker(_) => return,
             Overlay::Diff(_) => return,
+            Overlay::Commit(_) => return,
+            Overlay::Blame(_) => return,
             Overlay::ReplacePreview(_) => return,
+            Overlay::Variables => return,
             Overlay::ProjectSearch(state) => {
                 for ch in text.chars().filter(|ch| *ch != '\n' && *ch != '\r') {
                     state.push_char(ch);

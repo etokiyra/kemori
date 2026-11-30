@@ -8,19 +8,169 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Kemori was previously published as **Koda** (crate `koda-ide`, binary `koda`).
 Historical entries below retain the old name; 3.0.0 is the rename release.
 
-## [Unreleased]
+## [3.3.0] - 2026-11-30
+
+### Fixed
+- **Installing a native tool no longer removes sibling tools.** Archives that
+  extract into the shared `tools/bin` directory are merged, so installing
+  cljfmt, clojure-lsp, zls, scalafmt or another single-binary tool preserves
+  the tools already installed there.
 
 ### Added
-- **More formatters are provisioned.** **Format Document** installs the pinned
-  `stylua` (Lua, via cargo), `rubocop` (Ruby, into Kemori's isolated gem home),
-  the verified `php-cs-fixer` phar and the native `google-java-format` release.
-  Together with `ruff` and `sqlfluff`, Python, SQL, Lua, Ruby, PHP and Java now
-  get their formatter without a manual install; Swift's `swift-format` ships
-  with the toolchain Kemori already manages.
-- **Python and SQL formatters are provisioned.** **Format Document** now
-  installs the pinned `ruff==0.17.6` and `sqlfluff==4.5.0` through pipx, uv,
-  Kemori's isolated virtualenv or a `--user` install, so Python and SQL format
-  without a manual setup. Black remains a discovered fallback for Python.
+- **Git blame.** **Show Blame** annotates the active file with the short commit,
+  author, date and source line for every line, loaded asynchronously and shown in
+  a scrollable read-only overlay.
+- **Git history and commit details.** A **Git History…** picker lists recent
+  commits with subject, short hash, author and date. Selecting one loads the
+  full `git show` output into a scrollable read-only overlay. Both the log and
+  commit details load on the background worker.
+- **Git branch management.** A **Switch Branch…** picker lists local branches,
+  marks the current one and can create a new branch. `d` deletes the selected
+  non-current branch after switching. All branch work runs on the background
+  worker and refreshes the status bar/changed-files state when it finishes.
+- **Svelte support.** `.svelte` components are detected and highlighted through
+  the HTML/JavaScript/CSS tokenizers with Svelte block markers, block and rune
+  completion, template-id/script-declaration symbols, tag diagnostics, hover and
+  within-file navigation. `svelte-language-server` is provisioned with managed
+  Node.js for semantic features, and Prettier formats through the provisioned
+  `prettier-plugin-svelte`.
+- **Vue support.** `.vue` single-file components are detected and highlighted
+  through the HTML/JavaScript/CSS tokenizers, with Vue tag, directive and
+  Composition API completion, template-id and script-declaration symbols, tag
+  diagnostics, hover and within-file navigation. Volar
+  (`vue-language-server`) is provisioned with managed Node.js for semantic
+  features, and Prettier formats the SFC.
+- **Erlang support.** `.erl`, `.hrl`, `.escript`, `.xrl` and `.yrl` files are
+  detected and highlighted (attributes, keywords, macros, strings, quoted atoms,
+  character literals, numbers and operators), outlined by modules, records,
+  macros, types, specs, callbacks and function clauses, and completed, hovered
+  and delimiter-checked, with within-file definition/reference navigation.
+  Kemori provisions native `elp` and `efmt` (no Erlang runtime needed);
+  `rebar.config` adds `rebar3 compile`, `rebar3 eunit` and `rebar3 ct` tasks.
+- **Clojure support.** `.clj`, `.cljs`, `.cljc`, `.cljx`, `.edn` and `.bb` files
+  are detected and highlighted (special forms, core functions, keywords, regex
+  and character literals, dispatch macros, numbers and operators), outlined by
+  namespaces, vars, functions, macros, protocols, records/types and
+  multimethods, and completed, hovered and delimiter-checked, with within-file
+  definition/reference navigation. Kemori provisions native `clojure-lsp` and
+  native `cljfmt` (no Java needed); `project.clj` adds `lein test`, and a
+  `deps.edn` with a `:test` alias adds `clojure -M:test`.
+- **Julia support.** `.jl` files are detected and highlighted (keywords, types,
+  nested `#= … =#` comments, triple strings, command and character literals,
+  macros, numbers and operators), outlined by modules, structs, abstract/
+  primitive types, functions, macros, constants and top-level bindings, and
+  completed, hovered and delimiter-checked, with within-file definition/reference
+  navigation. LanguageServer.jl is discovered through Julia for semantic
+  features, and `jlfmt` from the JuliaFormatter CLI app formats; both need the
+  user's Julia runtime/packages. `Project.toml` adds `Pkg.instantiate()` and
+  `Pkg.test()` tasks.
+- **Haskell support.** `.hs`, `.lhs` and `.hs-boot` files are detected,
+  highlighted (keywords, types, nested block comments, block pragmas, strings,
+  character literals, numbers and operators), outlined by module/data/newtype/
+  type/class/pattern declarations and top-level functions/values, completed and
+  hovered, with delimiter diagnostics and within-file definition/reference
+  navigation. Kemori provisions native `fourmolu 0.21.0.0` for regular `.hs`
+  files and discovers an existing Haskell Language Server; HLS needs a matching
+  GHC/Cabal/Stack toolchain. Literate `.lhs` prose is ignored for symbols and
+  diagnostics, but fourmolu refuses literate input with a clear message.
+  `stack.yaml` adds `stack build`/`stack test`, and a `.cabal` or
+  `cabal.project` adds `cabal build`/`cabal test`.
+- **Scala support.** `.scala`, `.sc` and `.sbt` files are detected, highlighted
+  (keywords, types, nested block comments, triple-quoted strings, annotations,
+  numbers and operators), outlined by package/class/trait/object/enum/def/val/
+  type declarations, completed and hovered, with delimiter diagnostics and
+  within-file definition/reference navigation. Kemori provisions native `scalafmt 3.11.5`
+  (honouring a project `.scalafmt.conf`) and discovers an existing Metals server
+  for semantic completion, navigation and rename; Metals' JVM/Coursier stack is
+  a documented prerequisite. `build.sbt` adds `sbt compile`/`sbt test` tasks.
+- **R support.** `.r`/`.R` files are detected, highlighted (keywords, constants,
+  `%op%` operators, strings, numbers, comments), outlined by assignments,
+  functions, R6/reference classes and `setClass`, completed and hovered, and
+  delimiter-checked. The R `languageserver` package is discovered through
+  `Rscript` for semantic completion, hover and navigation; Kemori does not
+  install R or modify its libraries.
+- **Terraform/HCL support.** `.tf`, `.tfvars` and `.hcl` files are detected,
+  highlighted (blocks, attributes, strings, heredoc markers, comments, numbers
+  and functions), outlined by resource/data/variable/output/module addresses,
+  completed and hovered, with missing/duplicate block-label diagnostics. The
+  pinned `terraform-ls` adds semantic completion, hover and navigation,
+  `terraform fmt` formats, and `terraform init`/`validate`/`plan` tasks are
+  inferred from a root `.tf` file.
+- **Zig support.** `.zig` and `.zon` files are detected, highlighted (keywords,
+  primitive types, `@builtins`, strings, multiline strings, numbers, comments),
+  outlined by function/type/test declarations, completed, hovered and
+  delimiter-checked. The pinned native `zls` server adds semantic completion,
+  navigation and rename; `zig fmt --stdin` formats and `build.zig` adds
+  `zig build`/`zig build test` tasks.
+- **Diff/patch support.** `.diff` and `.patch` files are detected, highlighted
+  (file headers, metadata, hunk headers, added/removed lines and no-newline
+  markers), outlined by file and hunk, completed with the common markers,
+  hovered and checked for malformed hunk headers. Applying or reverting hunks
+  remains with Git and the existing diff overlay.
+- **Solidity support.** `.sol` files are detected, highlighted (comments,
+  pragmas, declarations, built-in types, addresses, units and punctuation),
+  outlined by contract/interface/library/struct/enum/function/modifier/event/
+  error, completed, hovered and delimiter-checked. The pinned Nomic Foundation
+  language server adds semantic completion, hover and navigation, and Prettier
+  formats contracts through the provisioned Solidity plugin.
+- **Protobuf support.** `.proto` files are detected, highlighted (comments,
+  keywords, scalar types, fields, options and strings), outlined by
+  message/enum/service/RPC, completed and hovered, with delimiter diagnostics.
+  The pinned `protols` server adds completion, hover, navigation, rename and
+  formatting; `clang-format` supplies the formatter.
+- **GraphQL support.** `.graphql`, `.gql` and `.graphqls` files are detected,
+  highlighted (definitions, operations, variables, directives, strings, block
+  strings and comments), outlined by type/operation/fragment, completed,
+  hovered and delimiter-checked. Prettier formats GraphQL through the existing
+  provisioned installation; the official GraphQL language server is not wired
+  because it requires a `graphql-config` file.
+- **`.env` support with value-blind analysis.** `.env`, common `.env.*` names
+  and `.env` files are detected, highlighted (comments, `export`, keys, quoted
+  values, `${VAR}`/`$VAR` references), outlined by key, completed with keys and
+  syntax, hovered without revealing values, and checked for malformed entries,
+  invalid or duplicate keys and unterminated quotes. Diagnostics, symbols,
+  hover and completion never echo a value; generic buffer-word completion is
+  disabled for this language.
+- **INI support.** `.ini`, `.cfg`, `.properties`, `.editorconfig`, `.gitconfig`
+  and known INI-style `.conf` names are detected, highlighted (comments,
+  sections, keys, separators, quoted values, booleans, numbers and `${VAR}`
+  references), outlined by section and key, completed, hovered and checked for
+  malformed section headers, empty keys, duplicate keys and unterminated quoted
+  values. `.conf` is not claimed broadly because nginx/Apache/systemd syntax is
+  not INI.
+- **XML support.** `.xml`, `.xsd`, `.xsl`, `.xslt`, `.svg` and `.xhtml` files are
+  detected, highlighted (tags, attributes, values, comments, CDATA and
+  entities), outlined by keyed elements, completed for document constructs,
+  hovered and diagnosed for mismatched or unclosed tags. The pinned native
+  LemMinX server adds schema-aware completion, hover and validation;
+  `xmllint --format` is the discovered formatter.
+- **CMake support.** `CMakeLists.txt` and `.cmake` files are detected,
+  highlighted (commands, `${variables}`, bracket arguments, conditions),
+  outlined by function, target and option, completed and hovered for common
+  commands, and checked for unbalanced delimiters. The pinned `neocmakelsp`
+  installs with cargo and `cmake-format` with Python, and Configure/Build/Test
+  tasks are inferred from `CMakeLists.txt`.
+- **Makefile support and target tasks.** Makefiles and GNU make fragments are
+  detected by name or `.mk`/`.make`, highlighted (targets, assignments,
+  directives, `$(…)` references, comments), outlined by real target, completed
+  and hovered. Duplicate targets and orphan recipe lines are diagnosed. The
+  project's own targets become `make <target>` tasks; a Makefile with no explicit
+  targets keeps a plain `make` task.
+- **Dockerfile support.** Dockerfiles and Containerfiles are detected by name or
+  extension, highlighted (instructions, flags, variables, strings), outlined by
+  build stage, completed and diagnosed for missing or duplicated `FROM` stages.
+  The pinned `dockerfile-language-server` is provisioned with `npm` and brings
+  formatting, definition, references, rename and semantic highlighting.
+- **An expandable variable tree.** **Debug: Variables…** opens the scopes and
+  their variables as a tree; nested objects and collections load their children
+  on demand with `→`/`Enter`, `←` collapses, `c` copies the selected value and
+  `r` refreshes the stop. The tree is keyboard-first and keeps the console view
+  for adapter output.
+- **Every listed formatter is provisioned.** **Format Document** installs the
+  pinned `stylua` (Lua), `rubocop` (Ruby), `ktlint` (Kotlin), `csharpier` (C#),
+  the verified `php-cs-fixer` phar and the native `google-java-format` release,
+  alongside `ruff`/`sqlfluff`. Swift's `swift-format` ships with the managed
+  Swift toolchain. A formatter already on the system is still preferred.
 - **Java and Ruby debug attach.** **Attach to Debugger…** now starts a debug
   session on the running Java language server for a Java file, connects to the
   java-debug adapter it returns, and sends `attach` with the JDWP `host:port`; a
@@ -36,6 +186,9 @@ Historical entries below retain the old name; 3.0.0 is the rename release.
   shell startup files. See [`scripts/install.sh`](scripts/install.sh).
 
 ### Fixed
+- **Kemori-installed Prettier is discovered correctly.** Its npm launcher needs
+  the managed Node.js runtime on `PATH`; the probe and launch environment now
+  include it, so Prettier is no longer reported missing when Kemori installed it.
 - **The glibc Linux binary no longer requires `GLIBC_2.39`.** It was built on
   `ubuntu-latest` and inherited that runner's glibc, so it refused to start on
   Debian 12, Ubuntu 22.04, RHEL 9 and anything older. The release job now pins
@@ -749,6 +902,7 @@ starts working.
 > tool. See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md#provisioning). Windows is
 > not supported.
 
+[3.3.0]: https://github.com/etokiyra/kemori/releases/tag/v3.3.0
 [3.2.1]: https://github.com/etokiyra/kemori/releases/tag/v3.2.1
 [3.2.0]: https://github.com/etokiyra/kemori/releases/tag/v3.2.0
 [3.1.0]: https://github.com/etokiyra/kemori/releases/tag/v3.1.0

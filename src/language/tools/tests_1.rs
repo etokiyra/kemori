@@ -29,6 +29,21 @@ fn every_tool_has_a_language_and_hint() {
                 | LanguageId::Html
                 | LanguageId::Css
                 | LanguageId::Nix
+                | LanguageId::Dockerfile
+                | LanguageId::CMake
+                | LanguageId::Xml
+                | LanguageId::Protobuf
+                | LanguageId::Solidity
+                | LanguageId::Zig
+                | LanguageId::Terraform
+                | LanguageId::R
+                | LanguageId::Scala
+                | LanguageId::Haskell
+                | LanguageId::Julia
+                | LanguageId::Clojure
+                | LanguageId::Erlang
+                | LanguageId::Vue
+                | LanguageId::Svelte
         ));
     }
 }

@@ -110,16 +110,13 @@ impl App {
         let member = self.cursor_in_member_access();
         let mut pool: Vec<Completion> = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        for item in self
-            .language
-            .provider(language)
-            .completions(&text, cursor.row, cursor.col)
-        {
+        let provider = self.language.provider(language);
+        for item in provider.completions(&text, cursor.row, cursor.col) {
             if seen.insert(item.label.clone()) {
                 pool.push(item);
             }
         }
-        if !member {
+        if !member && provider.buffer_word_completion() {
             for item in document_words(&text) {
                 if seen.insert(item.label.clone()) {
                     pool.push(item);

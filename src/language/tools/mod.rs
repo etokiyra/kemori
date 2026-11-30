@@ -53,6 +53,21 @@ pub enum Tool {
     SwiftLs,
     HtmlLs,
     CssLs,
+    DockerfileLs,
+    CMakeLs,
+    Lemminx,
+    Protols,
+    SolidityLs,
+    ZigLs,
+    TerraformLs,
+    RLanguageServer,
+    Metals,
+    HaskellLs,
+    JuliaLs,
+    ClojureLsp,
+    Elp,
+    VueLs,
+    SvelteLs,
     LldbDap,
     Rustfmt,
     Gofmt,
@@ -67,6 +82,17 @@ pub enum Tool {
     Rubocop,
     PhpCsFixer,
     GoogleJavaFormat,
+    Ktlint,
+    Csharpier,
+    CMakeFormat,
+    Xmllint,
+    Zig,
+    Terraform,
+    Scalafmt,
+    Fourmolu,
+    Jlfmt,
+    Cljfmt,
+    Efmt,
 }
 
 /// What a tool is for.
@@ -78,6 +104,7 @@ pub enum ToolPurpose {
 }
 
 include!("tool_impl.rs");
+include!("tool_impl_more.rs");
 
 // Provisioning plans and the install engine are split across included files so
 // each source file stays within the project limit without changing behaviour.
@@ -96,6 +123,7 @@ include!("discovery.rs");
 include!("paths.rs");
 include!("env.rs");
 include!("attempts_more.rs");
+include!("attempts_native.rs");
 
 #[cfg(test)]
 mod tests {
@@ -103,4 +131,5 @@ mod tests {
     include!("tests_2.rs");
     include!("tests_3.rs");
     include!("tests_4.rs");
+    include!("tests_5.rs");
 }

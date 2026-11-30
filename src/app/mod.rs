@@ -8,6 +8,7 @@ pub mod panel;
 
 pub use settings::{SETTINGS_ROWS, SettingsRow, SettingsState};
 pub use status::{Status, Toast, ToastKind};
+pub use variable_tree::VariableTree;
 
 mod availability;
 mod background;
@@ -42,6 +43,7 @@ mod status;
 mod tasks;
 mod terminal_panel;
 mod trust;
+mod variable_tree;
 mod view;
 
 use std::cmp::Reverse;

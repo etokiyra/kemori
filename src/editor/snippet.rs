@@ -160,6 +160,9 @@ pub fn builtin(language: LanguageId) -> &'static [Snippet] {
         LanguageId::Sql => SQL,
         LanguageId::Perl => PERL,
         LanguageId::Elixir => ELIXIR,
+        LanguageId::Dockerfile => DOCKERFILE,
+        LanguageId::Makefile => MAKEFILE,
+        LanguageId::CMake => CMAKE,
         _ => &[],
     }
 }
@@ -332,6 +335,79 @@ const LUA: &[Snippet] = &[
         "If block",
         "if condition then … end",
         "if ${1:condition} then\n  $0\nend",
+    ),
+];
+const DOCKERFILE: &[Snippet] = &[
+    Snippet::new(
+        "from",
+        "Build stage",
+        "FROM image AS alias",
+        "FROM ${1:image} AS ${2:build}\n$0",
+    ),
+    Snippet::new("run", "Run command", "RUN command", "RUN ${1:command}\n$0"),
+    Snippet::new(
+        "copy",
+        "Copy files",
+        "COPY source destination",
+        "COPY ${1:source} ${2:destination}\n$0",
+    ),
+    Snippet::new(
+        "entrypoint",
+        "Entrypoint",
+        "ENTRYPOINT [\"executable\"]",
+        "ENTRYPOINT [\"${1:executable}\"]\n$0",
+    ),
+];
+const MAKEFILE: &[Snippet] = &[
+    Snippet::new(
+        "rule",
+        "Rule",
+        "target: prerequisites",
+        "${1:target}: ${2:prerequisites}\n\t$0",
+    ),
+    Snippet::new(
+        "var",
+        "Variable",
+        "NAME := value",
+        "${1:NAME} := ${2:value}\n$0",
+    ),
+    Snippet::new(
+        "phony",
+        "Phony target",
+        ".PHONY: target",
+        ".PHONY: ${1:target}\n$0",
+    ),
+];
+const CMAKE: &[Snippet] = &[
+    Snippet::new(
+        "minver",
+        "Minimum version",
+        "cmake_minimum_required(VERSION 3.25)",
+        "cmake_minimum_required(VERSION ${1:3.25})\n$0",
+    ),
+    Snippet::new(
+        "project",
+        "Project",
+        "project(name)",
+        "project(${1:name})\n$0",
+    ),
+    Snippet::new(
+        "exe",
+        "Executable",
+        "add_executable(name sources)",
+        "add_executable(${1:app} ${2:main.cpp})\n$0",
+    ),
+    Snippet::new(
+        "lib",
+        "Library",
+        "add_library(name sources)",
+        "add_library(${1:name} ${2:src.cpp})\n$0",
+    ),
+    Snippet::new(
+        "link",
+        "Link libraries",
+        "target_link_libraries(target lib)",
+        "target_link_libraries(${1:app} PRIVATE ${2:lib})\n$0",
     ),
 ];
 const SHELL: &[Snippet] = &[

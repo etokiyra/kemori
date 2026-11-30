@@ -48,6 +48,12 @@ pub enum PickerAction {
     OpenLink(String),
     /// Delete a file or directory after confirmation.
     DeletePath(PathBuf),
+    /// Switch to an existing git branch.
+    SwitchBranch(String),
+    /// Show a commit's details.
+    ShowCommit(String),
+    /// Delete a local git branch.
+    DeleteBranch(String),
     /// Show the unified diff for a path (staged or working tree).
     ShowDiff {
         path: PathBuf,
@@ -221,6 +227,7 @@ pub enum PromptKind {
     NewFile,
     RenameFile,
     CommitMessage,
+    NewBranch,
     CopyFile,
     DebugWatch,
     DebugAttach,
@@ -270,10 +277,16 @@ pub enum Overlay {
     NewProject(NewProject),
     /// A read-only unified diff.
     Diff(DiffState),
+    /// A read-only commit details and patch view.
+    Commit(CommitView),
+    /// A read-only annotated-blame view.
+    Blame(BlameView),
     /// Project-wide search and replace.
     ProjectSearch(ProjectSearchState),
     /// A read-only preview of the in-file replacements before applying them.
     ReplacePreview(ReplacePreview),
+    /// The debugger's expandable scopes and variables.
+    Variables,
 }
 
 impl Overlay {
