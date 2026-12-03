@@ -1,6 +1,6 @@
 pkgbase = kemori
 	pkgdesc = A modern, lightweight, terminal-native IDE
-	pkgver = 3.3.1
+	pkgver = 3.4.0
 	pkgrel = 1
 	url = https://github.com/etokiyra/kemori
 	arch = x86_64
@@ -27,7 +27,7 @@ pkgbase = kemori
 	optdepends = dart: Dart language server
 	optdepends = elixir: Elixir language server runtime
 	optdepends = nix: Nix language server and formatter
-	source = kemori-3.3.1.tar.gz::https://github.com/etokiyra/kemori/archive/refs/tags/v3.3.1.tar.gz
-	sha256sums = fde139afea3dd63888b66d49d109e23749f06cbbdefba09e4bc8990bd3baf8bc
+	source = kemori-3.4.0.tar.gz::https://github.com/etokiyra/kemori/archive/refs/tags/v3.4.0.tar.gz
+	sha256sums = 57451adc7ea968467e2e9946eb30d127651f81ea4c3b6f20b3b2f98066e00f22
 
 pkgname = kemori
