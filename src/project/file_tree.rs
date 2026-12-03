@@ -326,6 +326,8 @@ mod tests {
         fs::create_dir_all(&second).unwrap();
         fs::write(first.join("one.rs"), "").unwrap();
         fs::write(second.join("two.rs"), "").unwrap();
+        let first = first.canonicalize().unwrap();
+        let second = second.canonicalize().unwrap();
 
         let mut tree = FileTree::new(&first);
         tree.set_roots(&[first.clone(), second.clone()]);

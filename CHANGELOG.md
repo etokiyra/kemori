@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Kemori was previously published as **Koda** (crate `koda-ide`, binary `koda`).
 Historical entries below retain the old name; 3.0.0 is the rename release.
 
+## [3.4.1] - 2026-12-03
+
+### Fixed
+- **macOS multi-root tests canonicalize temporary paths.** `FileTree::set_roots`
+  and `Workspace::add_extra_root` store canonical roots, so the tests now compare
+  canonical paths instead of raw `/var` temporary paths. This unbreaks the macOS
+  CI matrix without changing runtime behaviour.
+
 ## [3.4.0] - 2026-12-03
 
 ### Added

@@ -443,6 +443,7 @@ mod tests {
         fs::create_dir_all(&second).unwrap();
         fs::write(first.join("Cargo.toml"), "[package]").unwrap();
         fs::write(second.join("note.txt"), "hello").unwrap();
+        let second = second.canonicalize().unwrap();
 
         let mut workspace = Workspace::open(Some(&first)).unwrap();
         workspace.add_extra_root(&second).unwrap();
