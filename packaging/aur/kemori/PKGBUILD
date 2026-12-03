@@ -1,6 +1,6 @@
 # Maintainer: Kiyra <kiyrai@proton.me>
 pkgname=kemori
-pkgver=3.4.0
+pkgver=3.4.1
 pkgrel=1
 pkgdesc='A modern, lightweight, terminal-native IDE'
 arch=('x86_64')
@@ -30,7 +30,7 @@ optdepends=(
   'nix: Nix language server and formatter'
 )
 source=("$pkgname-$pkgver.tar.gz::https://github.com/etokiyra/kemori/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('57451adc7ea968467e2e9946eb30d127651f81ea4c3b6f20b3b2f98066e00f22')
+sha256sums=('eadba13aa7860aa1f1f8a4bb41262f4f40f0757f77bbac7fd2cea9ba0e25dd70')
 
 prepare() {
   cd "$pkgname-$pkgver"

@@ -1,6 +1,6 @@
 # Maintainer: Kiyra <kiyrai@proton.me>
 pkgname=kemori-git
-pkgver=3.4.0.r0.g3f65803
+pkgver=3.4.1.r0.ga5f365c
 pkgrel=1
 pkgdesc='A modern, lightweight, terminal-native IDE (git checkout)'
 arch=('x86_64')
