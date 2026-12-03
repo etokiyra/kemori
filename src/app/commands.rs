@@ -23,6 +23,10 @@ impl App {
             PickerAction::SwitchBranch(branch) => self.checkout_branch(branch),
             PickerAction::DeleteBranch(branch) => self.delete_branch(branch),
             PickerAction::ShowCommit(hash) => self.show_commit(hash),
+            PickerAction::StashPop(index) => self.stash_pop(index),
+            PickerAction::StashApply(index) => self.stash_apply(index),
+            PickerAction::StashDrop(index) => self.stash_drop(index),
+            PickerAction::ResolveConflict { path, side } => self.resolve_conflict(path, side),
             PickerAction::ShowDiff { path, staged } => self.show_diff(path, Some(staged)),
             PickerAction::RunTask(task) => {
                 self.ensure_trust(super::trust::TrustIntent::RunTask(task))
@@ -30,6 +34,7 @@ impl App {
             PickerAction::ShowTaskOutput(index) => self.show_task_history(index),
             PickerAction::SetLanguage(language) => self.set_language(language),
             PickerAction::SwitchWorkspace(index) => self.switch_workspace(index),
+            PickerAction::RemoveWorkspaceRoot(root) => self.remove_workspace_root(&root),
             PickerAction::ResolveTrust(decision) => self.resolve_trust(decision),
             PickerAction::InsertSnippet(snippet) => self.insert_snippet(&snippet),
         }
@@ -208,6 +213,27 @@ impl App {
                 }
                 self.create_branch(input);
             }
+            PromptKind::StashMessage => {
+                if input.is_empty() {
+                    self.set_error("No stash message provided");
+                    return;
+                }
+                self.stash_changes(input);
+            }
+            PromptKind::AmendMessage => {
+                if input.is_empty() {
+                    self.set_error("No commit message provided");
+                    return;
+                }
+                self.amend_last_commit(input);
+            }
+            PromptKind::AddWorkspaceRoot => {
+                if input.is_empty() {
+                    self.set_error("No folder path provided");
+                    return;
+                }
+                self.add_workspace_root(self.resolve_path(&input));
+            }
         }
     }
 
@@ -220,6 +246,8 @@ impl App {
             ids::OPEN => self.open_prompt(PromptKind::OpenPath, "Open file", "path/to/file.rs"),
             ids::QUICK_OPEN => self.open_quick_open(),
             ids::CLOSE_TAB => self.close_tab(),
+            ids::REOPEN_CLOSED_TAB => self.reopen_closed_tab(),
+            ids::RECOVER => self.recover_unsaved(),
             ids::CLOSE_ALL => self.close_all(),
             ids::REVERT => self.revert_file(),
             ids::CONVERT_TO_UTF8 => self.convert_to_utf8(),
@@ -234,6 +262,8 @@ impl App {
             ids::DUPLICATE_FILE => self.duplicate_file(),
             ids::COPY_FILE => self.copy_file(),
             ids::QUIT => self.request_quit(),
+            ids::NAV_BACK => self.jump_back(),
+            ids::NAV_FORWARD => self.jump_forward(),
             ids::HOME => self.go_home(),
             ids::WELCOME_SCENE => {
                 self.welcome_scene = self.welcome_scene.next();
@@ -253,6 +283,12 @@ impl App {
             ids::OPEN_PROJECT => self.open_dir_picker(),
             ids::SWITCH_WORKSPACE => self.switch_workspace_picker(),
             ids::NEW_PROJECT => self.open_new_project(),
+            ids::WORKSPACE_ADD_ROOT => self.open_prompt(
+                PromptKind::AddWorkspaceRoot,
+                "Add folder to workspace",
+                "path/to/folder",
+            ),
+            ids::WORKSPACE_REMOVE_ROOT => self.open_workspace_folder_picker(),
             ids::SETUP_PROJECT => self.open_project_setup(),
             ids::UNDO => self.with_doc(|d| d.undo()),
             ids::REDO => self.with_doc(|d| d.redo()),
@@ -293,6 +329,10 @@ impl App {
             ids::GIT_BRANCH_CREATE => self.open_branch_create_prompt(),
             ids::GIT_LOG => self.open_git_log(),
             ids::GIT_BLAME => self.blame_active_file(),
+            ids::GIT_STASH => self.open_stash_prompt(),
+            ids::GIT_STASHES => self.open_stash_picker(),
+            ids::GIT_AMEND => self.open_amend_prompt(),
+            ids::GIT_CONFLICTS => self.open_conflict_picker(),
             ids::GIT_COMMIT => self.commit_changes(),
             ids::GIT_TOGGLE_STAGE => self.toggle_stage_target(),
             ids::DIFF => self.diff_active_file(),
@@ -316,6 +356,7 @@ impl App {
             ids::MATCHING_BRACKET => self.goto_matching_bracket(),
             ids::TOGGLE_BREAKPOINT => self.toggle_breakpoint(),
             ids::DEBUG_START => self.ensure_trust(super::trust::TrustIntent::DebugPreview),
+            ids::DEBUG_CONFIG => self.open_launch_config(),
             ids::DEBUG_ATTACH => self.open_prompt(
                 PromptKind::DebugAttach,
                 "Attach to process id or host:port",
@@ -346,6 +387,15 @@ impl App {
                 "e.g. value is {value}",
             ),
             ids::TOGGLE_TREE => self.toggle_tree(),
+            ids::TOGGLE_OUTLINE => {
+                self.outline_visible = !self.outline_visible;
+                let state = if self.outline_visible {
+                    "shown"
+                } else {
+                    "hidden"
+                };
+                self.set_status(format!("Outline {state}"));
+            }
             ids::FOCUS_TREE => self.focus_tree(),
             ids::TOGGLE_HIDDEN => self.toggle_hidden(),
             ids::TOGGLE_INLINE_DIAGNOSTICS => self.toggle_inline_diagnostics(),
@@ -504,8 +554,14 @@ impl App {
     }
 
     pub(super) fn open_quick_open(&mut self) {
-        let root = self.workspace.root().to_path_buf();
-        let files = filesystem::collect_files(&root, 8000);
+        let roots = self.workspace.roots();
+        let mut files = Vec::new();
+        for root in &roots {
+            if files.len() >= 8000 {
+                break;
+            }
+            files.extend(filesystem::collect_files(root, 8000 - files.len()));
+        }
 
         // Recently-opened files come first, so Ctrl+P then Enter reopens the last
         // file without typing.
@@ -535,11 +591,7 @@ impl App {
                     .and_then(|n| n.to_str())
                     .unwrap_or("")
                     .to_string();
-                let detail = path
-                    .strip_prefix(&root)
-                    .unwrap_or(&path)
-                    .display()
-                    .to_string();
+                let detail = self.workspace.relative_path(&path);
                 PickerItem::new(label, detail, PickerAction::OpenPath(path))
             })
             .collect();

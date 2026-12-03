@@ -59,6 +59,7 @@ impl App {
             return;
         };
         let _ = self.capture_session().save_to(&path);
+        self.write_recovery();
     }
 
     /// Clear per-project state when the workspace changes.
@@ -68,6 +69,8 @@ impl App {
         self.pane_left = 0;
         self.pane_right = None;
         self.focus_pane = Pane::Primary;
+        self.closed_tabs.clear();
+        self.launch_config = crate::debug::LaunchConfig::default();
         self.focus = Focus::Editor;
         self.overlay = Overlay::None;
         self.search = Search::default();
@@ -84,6 +87,8 @@ impl App {
         self.pending_project_search = None;
         self.pending_project_replace = None;
         self.pending_project_diagnostics = None;
+        self.reset_jump_history();
+        self.reload_recovery();
         self.panel.workspace_problems.clear();
         self.panel.problems_scanned = false;
         self.pending_rename = None;
@@ -98,6 +103,7 @@ impl App {
         self.project_scan_started = false;
         self.project_setup_offered = false;
         self.project_setup = None;
+        self.pending_cli_changed_files = false;
     }
 
     /// Snapshot the session worth restoring for the active project.
@@ -135,18 +141,41 @@ impl App {
             files,
             active,
             cursors,
+            roots: self.workspace.roots(),
             expanded: self.workspace.tree.expanded_paths(),
             show_hidden: self.workspace.tree.show_hidden,
+            outline_visible: self.outline_visible,
             histories,
+            split: self.split,
+            pane_left: self.pane_left,
+            pane_right: self.pane_right,
+            focus_secondary: self.focus_pane == Pane::Secondary,
+            closed_tabs: self
+                .closed_tabs
+                .iter()
+                .map(|(path, cursor)| (path.clone(), (cursor.row, cursor.col)))
+                .collect(),
+            launch_program: self.launch_config.program.clone(),
+            launch_arguments: self.launch_config.arguments.clone(),
+            launch_cwd: self.launch_config.cwd.clone(),
+            launch_environment: self.launch_config.environment.clone(),
         }
     }
 
     /// Restore a saved session into the current workspace.
     pub(super) fn restore_session(&mut self, session: Session) {
         self.engaged = true;
+        self.launch_config = crate::debug::LaunchConfig {
+            program: session.launch_program.clone(),
+            arguments: session.launch_arguments.clone(),
+            cwd: session.launch_cwd.clone(),
+            environment: session.launch_environment.clone(),
+        };
+        self.apply_workspace_roots(&session.roots);
         if session.show_hidden && !self.workspace.tree.show_hidden {
             self.workspace.tree.toggle_hidden();
         }
+        self.outline_visible = session.outline_visible;
         self.workspace.tree.set_expanded(&session.expanded);
 
         for (index, path) in session.files.iter().enumerate() {
@@ -178,15 +207,34 @@ impl App {
         }
 
         if !self.editor.is_empty() {
-            let active = session.active.min(self.editor.len().saturating_sub(1));
+            let len = self.editor.len();
+            let active = session.active.min(len.saturating_sub(1));
+            self.split = session.split && session.pane_right.is_some_and(|index| index < len);
+            self.pane_right = if self.split {
+                session.pane_right.filter(|index| *index < len)
+            } else {
+                None
+            };
+            self.pane_left = if self.split {
+                session.pane_left.min(len - 1)
+            } else {
+                active
+            };
+            self.focus_pane = if session.focus_secondary && self.split {
+                Pane::Secondary
+            } else {
+                Pane::Primary
+            };
             self.editor.set_active(active);
-            self.pane_left = active;
-            self.pane_right = None;
-            self.split = false;
-            self.focus_pane = Pane::Primary;
+            self.sync_active_pane();
             self.request_detection_for_active();
             self.set_status(format!("Restored {} file(s)", self.editor.len()));
         }
+        self.closed_tabs = session
+            .closed_tabs
+            .into_iter()
+            .map(|(path, (row, col))| (path, Position::new(row, col)))
+            .collect();
     }
 
     /// Replace the workspace with the project rooted at `root`.
@@ -348,6 +396,7 @@ impl App {
             WelcomeAction::OpenTarget(path) => self.open_target(path),
             WelcomeAction::OpenRecentProject(path) => self.open_project(path),
             WelcomeAction::OpenRecentFile(path) => self.open_recent_file(path),
+            WelcomeAction::Recover => self.recover_unsaved(),
             WelcomeAction::Help => self.toggle_help(),
         }
     }
@@ -463,6 +512,16 @@ impl App {
                 action: WelcomeAction::NewProject,
             },
         ];
+
+        if let Some(recovery) = &self.recovery.available
+            && !recovery.is_empty()
+        {
+            items.push(WelcomeItem {
+                label: "Recover unsaved changes".to_string(),
+                detail: format!("{} buffer(s) from the last session", recovery.len()),
+                action: WelcomeAction::Recover,
+            });
+        }
 
         if let Some(session) = &self.resume_session {
             let name = self

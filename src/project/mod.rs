@@ -212,6 +212,8 @@ pub struct Workspace {
     pub project: Project,
     pub tree: FileTree,
     pub git: GitInfo,
+    /// Additional folders opened alongside the primary project.
+    extra_roots: Vec<PathBuf>,
 }
 
 impl Workspace {
@@ -235,11 +237,112 @@ impl Workspace {
         // Git status is loaded by the background worker so startup never waits on
         // a potentially slow `git status`.
         let git = GitInfo::default();
-        Ok(Workspace { project, tree, git })
+        Ok(Workspace {
+            project,
+            tree,
+            git,
+            extra_roots: Vec::new(),
+        })
     }
 
     pub fn root(&self) -> &Path {
         &self.project.root
+    }
+
+    /// Every folder in this workspace, primary first.
+    pub fn roots(&self) -> Vec<PathBuf> {
+        let mut roots = Vec::with_capacity(self.extra_roots.len() + 1);
+        roots.push(self.root().to_path_buf());
+        roots.extend(self.extra_roots.iter().cloned());
+        roots
+    }
+
+    /// Additional folders, excluding the primary project root.
+    pub fn extra_roots(&self) -> &[PathBuf] {
+        &self.extra_roots
+    }
+
+    pub fn is_multi_root(&self) -> bool {
+        !self.extra_roots.is_empty()
+    }
+
+    /// Replace the additional folders, keeping the primary root fixed.
+    ///
+    /// Overlapping folders are skipped: a nested root would duplicate every
+    /// file in the tree, search and problems scan.
+    pub fn set_extra_roots(&mut self, roots: Vec<PathBuf>) {
+        let primary = self.root().to_path_buf();
+        let mut accepted: Vec<PathBuf> = Vec::new();
+        for root in roots {
+            if !root.is_dir() {
+                continue;
+            }
+            let root = root.canonicalize().unwrap_or(root);
+            if root == primary
+                || root.starts_with(&primary)
+                || primary.starts_with(&root)
+                || accepted
+                    .iter()
+                    .any(|other| root.starts_with(other) || other.starts_with(&root))
+            {
+                continue;
+            }
+            accepted.push(root);
+        }
+        self.extra_roots = accepted;
+        self.tree.set_roots(&self.roots());
+    }
+
+    /// Add one folder, refusing overlaps and duplicates.
+    pub fn add_extra_root(&mut self, root: &Path) -> Result<(), String> {
+        if !root.is_dir() {
+            return Err(format!("{} is not a folder", root.display()));
+        }
+        let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        if root == self.root()
+            || root.starts_with(self.root())
+            || self.root().starts_with(&root)
+            || self
+                .extra_roots
+                .iter()
+                .any(|other| root.starts_with(other) || other.starts_with(&root))
+        {
+            return Err("That folder overlaps the workspace".to_string());
+        }
+        self.extra_roots.push(root);
+        self.tree.set_roots(&self.roots());
+        Ok(())
+    }
+
+    /// Remove an additional folder. The primary root cannot be removed.
+    pub fn remove_extra_root(&mut self, root: &Path) -> bool {
+        let Some(index) = self
+            .extra_roots
+            .iter()
+            .position(|candidate| candidate == root)
+        else {
+            return false;
+        };
+        self.extra_roots.remove(index);
+        self.tree.set_roots(&self.roots());
+        true
+    }
+
+    /// Whether `path` belongs to any workspace folder.
+    pub fn contains(&self, path: &Path) -> bool {
+        path.starts_with(self.root()) || self.extra_roots.iter().any(|root| path.starts_with(root))
+    }
+
+    /// A path relative to whichever workspace folder contains it.
+    pub fn relative_path(&self, path: &Path) -> String {
+        self.roots()
+            .into_iter()
+            .filter(|root| path.starts_with(root))
+            .max_by_key(|root| root.components().count())
+            .and_then(|root| path.strip_prefix(root).ok().map(Path::to_path_buf))
+            .unwrap_or_else(|| path.to_path_buf())
+            .display()
+            .to_string()
     }
 
     /// Re-read the file tree.
@@ -329,6 +432,34 @@ fn kind_for_marker(marker: &str) -> Option<ProjectKind> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn adds_and_removes_a_second_workspace_root() {
+        let base = std::env::temp_dir().join(format!("kemori-ws-multi-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let first = base.join("first");
+        let second = base.join("second");
+        fs::create_dir_all(&first).unwrap();
+        fs::create_dir_all(&second).unwrap();
+        fs::write(first.join("Cargo.toml"), "[package]").unwrap();
+        fs::write(second.join("note.txt"), "hello").unwrap();
+
+        let mut workspace = Workspace::open(Some(&first)).unwrap();
+        workspace.add_extra_root(&second).unwrap();
+        assert!(workspace.is_multi_root());
+        assert_eq!(workspace.roots().len(), 2);
+        assert!(workspace.contains(&second.join("note.txt")));
+        assert_eq!(
+            workspace.relative_path(&second.join("note.txt")),
+            "note.txt"
+        );
+        assert!(workspace.add_extra_root(&second).is_err());
+        assert!(workspace.remove_extra_root(&second));
+        assert!(!workspace.is_multi_root());
+        assert!(!workspace.remove_extra_root(&second));
+
+        fs::remove_dir_all(&base).ok();
+    }
 
     #[test]
     fn detects_rust_project_from_nested_file() {

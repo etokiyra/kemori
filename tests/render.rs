@@ -97,6 +97,14 @@ fn renders_project_tree_and_rust_file() {
     assert!(screen.contains("main.rs"), "file name missing:\n{screen}");
     assert!(screen.contains("fn main"), "code missing:\n{screen}");
     assert!(screen.contains("Rust"), "language missing:\n{screen}");
+    assert!(
+        screen.contains("src › main.rs"),
+        "breadcrumbs missing:\n{screen}"
+    );
+    assert!(
+        screen.contains("✦ outline"),
+        "document outline missing:\n{screen}"
+    );
 
     cleanup(&dir);
 }
@@ -1329,6 +1337,7 @@ fn renders_the_settings_screen() {
     assert!(screen.contains("Indent width"));
     assert!(screen.contains("Inline diagnostics"));
     assert!(screen.contains("Automatic completion"));
+    assert!(screen.contains("Autosave"));
     assert!(screen.contains("Reset to defaults"));
     assert!(screen.contains("Back"));
 
@@ -1353,6 +1362,40 @@ fn the_settings_screen_renders_under_every_theme() {
         );
     }
     theme::set_theme(ThemeId::Mellow);
+    cleanup(&dir);
+}
+
+#[test]
+fn renders_the_docked_debug_stack_and_variables() {
+    use kemori::app::debug::DebugStatus;
+    use kemori::app::panel::PanelTab;
+    use kemori::debug::StackFrame;
+
+    let dir = temp_project("debug-dock-render");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+    app.debug.status = DebugStatus::Stopped;
+    app.debug.frames = vec![StackFrame {
+        id: 1,
+        name: "main".to_string(),
+        path: Some(file),
+        line: 2,
+        column: 5,
+    }];
+    app.debug.variable_tree.add_scope("Locals", 1);
+    app.panel.open = true;
+    app.panel.tab = PanelTab::Debug;
+    app.panel.height = 14;
+    app.panel.debug_frame_selected = 0;
+
+    let screen = draw(&mut app);
+    assert!(screen.contains("Debug"), "debug tab missing:\n{screen}");
+    assert!(screen.contains("main"), "stack frame missing:\n{screen}");
+    assert!(
+        screen.contains("Locals"),
+        "variable scope missing:\n{screen}"
+    );
+
     cleanup(&dir);
 }
 

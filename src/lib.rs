@@ -21,6 +21,7 @@
 
 pub mod app;
 pub mod background;
+pub mod cli;
 pub mod commands;
 pub mod debug;
 pub mod editor;
@@ -32,9 +33,11 @@ pub mod privileges;
 pub mod process;
 pub mod project;
 pub mod recent;
+pub mod recovery;
 pub mod regex;
 pub mod remote;
 pub mod search;
+pub mod self_update;
 pub mod session;
 pub mod settings;
 mod task_run;

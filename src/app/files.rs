@@ -236,10 +236,21 @@ impl App {
             .documents
             .get(index)
             .and_then(|doc| doc.buffer.path.clone().map(|p| (p, doc.buffer.language)));
+        let closed_tab = self
+            .editor
+            .documents
+            .get(index)
+            .and_then(|doc| doc.buffer.path.clone().map(|path| (path, doc.cursor)));
         self.editor.close(index);
         self.snippet = None;
         if let Some((path, language)) = closed {
             self.notify_lsp_close(&path, language);
+        }
+        if let Some(tab) = closed_tab {
+            self.closed_tabs.push(tab);
+            if self.closed_tabs.len() > 20 {
+                self.closed_tabs.remove(0);
+            }
         }
         self.remap_pane_indices(index);
         self.set_status("Tab closed");
@@ -493,5 +504,27 @@ impl App {
         let mut prompt = Prompt::new(PromptKind::RenameFile, "Rename", "new name");
         prompt.input = name;
         self.overlay = Overlay::Prompt(prompt);
+    }
+}
+
+impl App {
+    /// Reopen the most recently closed tab, restoring its cursor.
+    pub(super) fn reopen_closed_tab(&mut self) {
+        let Some((path, cursor)) = self.closed_tabs.pop() else {
+            self.set_status("No closed tab to reopen");
+            return;
+        };
+        if !path.is_file() {
+            self.set_error(format!(
+                "{} no longer exists; cannot reopen it",
+                path.display()
+            ));
+            return;
+        }
+        self.open_path(path.clone());
+        if let Some(doc) = self.editor.active_document_mut() {
+            doc.move_to(cursor);
+        }
+        self.set_status(format!("Reopened {}", path.display()));
     }
 }

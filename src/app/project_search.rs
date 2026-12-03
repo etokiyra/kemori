@@ -312,7 +312,7 @@ impl App {
         let revision = self.project_search_seq;
         self.pending_project_search = Some(revision);
         self.background.search_project(
-            self.workspace.root().to_path_buf(),
+            self.workspace.roots(),
             query,
             options,
             replacement,
@@ -365,7 +365,7 @@ impl App {
         let revision = self.project_replace_seq;
         self.pending_project_replace = Some(revision);
         self.background.replace_project(
-            self.workspace.root().to_path_buf(),
+            self.workspace.roots(),
             query,
             options,
             replacement,

@@ -305,3 +305,35 @@ pub(super) fn language_id_for(language: LanguageId, path: &Path) -> &'static str
         _ => lsp_language_id(language),
     }
 }
+
+impl Server {
+    pub(super) fn request(&mut self, method: &str, params: Value) -> io::Result<i64> {
+        self.next_id += 1;
+        let id = self.next_id;
+        jsonrpc::write_message(
+            &mut self.stdin,
+            &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
+        )?;
+        Ok(id)
+    }
+
+    pub(super) fn notify(&mut self, method: &str, params: Value) -> io::Result<()> {
+        jsonrpc::write_message(
+            &mut self.stdin,
+            &json!({ "jsonrpc": "2.0", "method": method, "params": params }),
+        )
+    }
+
+    pub(super) fn respond(&mut self, id: &Value, result: Value) -> io::Result<()> {
+        jsonrpc::write_message(
+            &mut self.stdin,
+            &json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+        )
+    }
+
+    pub(super) fn next_version(&mut self, path: &Path) -> i64 {
+        let version = self.versions.entry(path.to_path_buf()).or_insert(0);
+        *version += 1;
+        *version
+    }
+}

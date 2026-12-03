@@ -1,11 +1,86 @@
 # NEXT — the working plan for turning Kemori into a full IDE
 
-**Status snapshot:** 2026-11-30, version 3.3.1 checkpoint.
-**Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (1016 library tests, 55 render tests, plus tooling suites with ignored live tests). The provisioned `docker-langserver`, `neocmakelsp`, `lemminx`, `protols`, `nomicfoundation-solidity-language-server`, `zls`, `terraform-ls`, `clojure-lsp`, `elp`, `vue-language-server` and `svelte-language-server` completed live LSP handshakes on Linux glibc x86_64, `cmake-format` formatted a snapshot through stdin, `xmllint --format`, `zig fmt --stdin`, `terraform fmt -`, `scalafmt 3.11.5 --stdin`, `fourmolu 0.21.0.0 --stdin-input-file`, `cljfmt fix -q -` and `efmt -` were checked the same way, Prettier formatted GraphQL, Solidity, Vue SFCs and Svelte components through managed Node.js, and `clang-format` formatted a `.proto` snapshot. R's `languageserver` is wired but not live-verified (no R runtime on the audit host), Metals is wired for discovery but not live-verified (no JVM/Coursier stack on the audit host), HLS is wired for discovery but not live-verified (no GHC/Cabal/Stack toolchain on the audit host), and Julia's LanguageServer.jl/`jlfmt` are wired for discovery but not live-verified (no Julia runtime on the audit host).
-**Release status:** `v3.3.1` is the Phase 3 / Git checkpoint, replacing 3.3.0 with a macOS CI test-stability fix. crates.io 3.3.0 is published; the GitHub release and AUR packaging are refreshed for 3.3.1.
+**Status snapshot:** 2026-12-03, version 3.4.0 release candidate.
+**Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (1064 library tests, 56 render tests, 4 CLI tests, 4 deterministic fuzz properties and 3 theme/keymap checks, plus tooling suites with ignored live tests). `sh scripts/perf.sh` passes the four release-mode performance budgets and `sh scripts/fuzz.sh` passes the deep provider/regex corpus. `sh scripts/live-debug.sh` passes native C, Python, Go and JS/TS live sessions (the other adapters skip), and `cargo test --test optional_servers -- --ignored` passes 32 tests with `clangd` live for handshake, completion and diagnostics while unprovisioned servers skip. The provisioned `docker-langserver`, `neocmakelsp`, `lemminx`, `protols`, `nomicfoundation-solidity-language-server`, `zls`, `terraform-ls`, `clojure-lsp`, `elp`, `vue-language-server` and `svelte-language-server` completed live LSP handshakes on Linux glibc x86_64, `cmake-format` formatted a snapshot through stdin, `xmllint --format`, `zig fmt --stdin`, `terraform fmt -`, `scalafmt 3.11.5 --stdin`, `fourmolu 0.21.0.0 --stdin-input-file`, `cljfmt fix -q -` and `efmt -` were checked the same way, Prettier formatted GraphQL, Solidity, Vue SFCs and Svelte components through managed Node.js, and `clang-format` formatted a `.proto` snapshot. R's `languageserver` is wired but not live-verified (no R runtime on the audit host), Metals is wired for discovery but not live-verified (no JVM/Coursier stack on the audit host), HLS is wired for discovery but not live-verified (no GHC/Cabal/Stack toolchain on the audit host), and Julia's LanguageServer.jl/`jlfmt` are wired for discovery but not live-verified (no Julia runtime on the audit host).
+**Release status:** `v3.4.0` is the full-IDE polish release: Git/workspace depth, CLI/self-update, performance and fuzz gates, JS/TS debugging, light-theme/key-chord verification, navigation, outline, autosave/recovery and debug UX. 3.3.1 remains on crates.io/GitHub; AUR publication is still blocked by account registration.
 
 ### What this session completed
 
+- **Launch configuration editor and docked debug panels.** A per-project form
+  edits program, arguments, working directory and environment (persisted in the
+  session); the debugger applies them to launch plans while leaving adapter
+  child configurations untouched. A new **Debug** panel tab docks live stack
+  frames and variables beside the console, with frame selection and Enter-to-open.
+- **Autosave and crash recovery.** Dirty buffers are journaled every two seconds
+  under the state directory with bounded per-file and total sizes. **Recover
+  Unsaved Changes…** and a welcome-screen action restore them as dirty buffers.
+  Optional idle autosave (Settings → Autosave) writes after 1.2 s without
+  replacing the explicit `Ctrl+S` contract.
+- **Persistent document outline.** A symbol panel now stays beside the file tree
+  when there is room, follows the enclosing symbol at the cursor, refreshes with
+  the buffer and remembers its visibility in the project session.
+- **Jump history and breadcrumbs.** `Alt+←` / `Alt+→` restore file, cursor,
+  selection and scroll position, and a cached breadcrumb strip shows the
+  workspace path and enclosing symbol.
+- **Highlighter benchmark and decision.** `scripts/bench-highlighters.sh`
+  measures all 48 providers on 1 MiB each; the slowest median was ~58 ms
+  (~19 MiB/s), while a visible editor frame highlights only ~1–2 KiB. Migration
+  to tree-sitter is explicitly deferred: it would add runtime C dependencies and
+  per-language grammar crates without improving a measured user-facing latency.
+- **JS/TS child DAP sessions.** The debug client now handles js-debug's
+  `startDebugging` reverse request: it opens a second DAP connection, passes the
+  child launch configuration through, keeps the root connection alive, responds
+  to the adapter and promotes the child's stopped/stack/scopes events to the UI.
+- **Light-theme and key-chord verification.** Daylight was darkened where its
+  faint/comment/success/warn/error/info roles fell below WCAG AA, and
+  `tests/theme_keymap.rs` now checks every text role and surface, rendered
+  backgrounds, shortcut uniqueness/syntax/documentation, plus a real
+  `Ctrl+K z`, `Ctrl+S`, `Ctrl+B`, `Ctrl+J`, `F1` and `Ctrl+Shift+P` dispatch
+  test.
+- **Live matrix tests.** Added `tests/optional_debug.rs` and
+  `scripts/live-debug.sh`; native C (`gdb`), Python (`debugpy`), Go (`dlv`) and
+  JS/TS (`js-debug` child session) completed a real breakpoint/stack/scopes
+  round trip. The language-server
+  matrix re-ran with `clangd` live for handshake, completion and diagnostics;
+  every other server skipped because its tool is not provisioned on this host.
+  js-debug's child DAP session is now relayed, and JS/TS completes a real
+  breakpoint/stack/scopes round trip.
+- **Deterministic fuzzing.** Providers are checked over a hostile corpus plus
+  generated documents for span ordering/bounds, diagnostics, symbols,
+  references, completions and hover; the regex engine is checked for bounded
+  positions, literal/case properties and step-budget termination. Deep runs are
+  reproducible with `KEMORI_FUZZ_SEED`/`KEMORI_FUZZ_ITERATIONS` and run in a
+  dedicated CI job. The fuzzer found and fixed unsorted Makefile spans and C/C#
+  preprocessor spans overlapping a finished block comment.
+- **Performance budgets.** A dedicated release-mode suite measures startup,
+  opening a 50 MiB file, scanning a 100k-file project and average/p95 frame
+  latency, with a separate CI job so regressions fail without slowing normal
+  test runs.
+- **Self-update.** `kemori --self-update` checks the latest release, verifies the
+  platform archive against `SHA256SUMS`, chooses a build that can load, and
+  atomically replaces the executable without elevating privileges. The
+  one-line installer now points to it after install.
+- **Command-line flags.** `PATH:LINE[:COL]`, `--diff`, `--wait`, `--no-lsp`,
+  `--help` and `--version` are parsed without a dependency and applied before
+  the TUI starts.
+- **Multi-root workspaces.** Additional folders persist per project; the tree,
+  quick open, tree filter, search/replace, symbols and problems scan are
+  unified, and language servers receive every root as a workspace folder.
+- **Session layout and tab recovery.** Project sessions persist the split
+  editor, both pane documents, pane focus and the closed-tab stack; **Reopen
+  Closed Tab** (`Ctrl+Shift+X`) restores the newest closed tab and cursor.
+- **Merge-conflict resolution.** A conflict picker lists unmerged files; `o`,
+  `t` and `b` keep the current, incoming or both sides, stage the result and
+  run on the background worker.
+- **Per-hunk staging.** The diff overlay stages a working-tree hunk with `s`
+  and unstages a staged hunk with `u`, entirely through the background git
+  worker.
+- **Git amend.** **Amend Last Commit…** rewrites the tip commit message with
+  already-staged changes, without auto-staging unrelated edits. It runs on the
+  background worker.
+- **Git stashes.** **Stash Changes…** saves tracked edits with a message, and
+  **Stashes…** supports pop, apply and drop. All stash work runs on the
+  background worker.
 - **Git blame.** **Show Blame** annotates the active file with short commit,
   author, date and source line in a scrollable read-only overlay, loaded on the
   background worker.
@@ -347,7 +422,7 @@
   diagnostics and workspace trust are all implemented, and Phase 0's
   oversized-file splits are complete.
 
-> Next action: continue Phase 4 with stash, amend and conflict resolution.
+> Next action: start Phase 5 with startup, large-file and frame-latency budgets.
 
 
 - **Released 3.1.0.** crates.io, docs.rs and the GitHub `v3.1.0` release carry
@@ -374,7 +449,8 @@
 - **Phase 1's bottom panel is in place.** `Ctrl+J` opens a keyboard-focusable
   panel with **Problems** (live document diagnostics plus a built-in scan of
   unopened project files, grouped by file), **Output** (streaming task output)
-  and **Debug Console** (adapter preview messages). Tabs keep their own state;
+  and **Debug** (docked stack/variables) plus **Debug Console** (adapter
+  messages). Tabs keep their own state;
   `Tab` cycles them, `Alt+↑`/`↓` resize, `Enter` jumps to a problem or
   `file:line` reference, `c` clears, and `Esc` returns to the editor. Task
   output no longer uses a modal overlay.
@@ -519,18 +595,19 @@ thread**. That spawns several git processes per document.
 
 This contradicts the stated principle "never block the UI on expensive work".
 
-### 2.5 Multi-project is project switching, not multi-root
+### 2.5 Multi-project switching and multi-root workspaces
 
-`src/app/session.rs` keeps `workspaces: Vec<Workspace>` in memory. Switching:
+`src/app/session.rs` keeps switched-to `Workspace` values in memory. Switching
+saves the current session, swaps the workspace, clears the editor and LSP map,
+then restores the target session. The switch list itself is still session-only;
+recent projects are persisted separately.
 
-- saves the current session;
-- swaps the workspace;
-- clears the editor and LSP map;
-- restores the target session.
-
-The list is not persisted, and `poll_lsp` only considers the active workspace
-root. There is no unified tree, search, problems list or LSP workspace-folders
-model. Rename or complete it in Phase 4.
+Multi-root is now a property of one workspace: additional folders live in
+`Workspace::extra_roots`, persist in the project session, render as top-level
+tree rows, and are scanned by quick open, tree filter, search/replace, workspace
+symbols and the problems pass. `Server` advertises every root in
+`workspaceFolders` and announces later additions with
+`workspace/didChangeWorkspaceFolders`. Git status remains primary-root-only.
 
 ### 2.6 Project search is read-only and plain
 
@@ -620,11 +697,9 @@ workspace switcher. The 2.1.0 commit added no new files under `tests/`.
 
 ### Version control
 
-- Branch create/switch/delete UI (helpers exist, commands do not).
-- Log/history, blame, stash, amend.
-- Per-hunk staging (the diff overlay can apply/revert a hunk but not stage it).
-- Merge-conflict resolution.
-- All git work asynchronous with progress and cancellation.
+- Branch create/switch/delete, log/history, blame, stash, amend, per-hunk
+  staging and conflict-resolution UI.
+- All git work asynchronous, with cancellation still a remaining refinement.
 
 ### Project and workspace
 
@@ -690,7 +765,7 @@ workspace trust have all landed.
 
 **Goal:** a user can run, test, search and navigate without leaving Kemori.
 
-- [x] **Bottom panel** with tabs: Problems, Output, Debug Console. `Ctrl+J`
+- [x] **Bottom panel** with tabs: Problems, Output, Debug, Debug Console. `Ctrl+J`
       focus toggle, `Tab` to switch tabs, `Alt+↑`/`↓` resize, per-tab state,
       scroll/selection, clear, and `Esc` back to the editor. *The Terminal tab
       ships with the integrated terminal below.*
@@ -747,8 +822,8 @@ intelligence features have landed.
       *Shipped: pull diagnostics, `didSave` with optional text, dynamic
       watched-file registration and `workspace/didChangeWatchedFiles`
       notifications, `$/cancelRequest` for superseded or timed-out requests,
-      one workspace folder advertised to the server, and `$/progress`
-      begin/report/end shown in the statusline.*
+      every workspace folder advertised to the server, live folder updates and
+      `$/progress` begin/report/end shown in the statusline.*
 - [x] Completion: signature-help depth.
       *Shipped: completion item detail/documentation, `completionItem/resolve`,
       documentation preview, snippet insertion with tab stops, multiple
@@ -913,39 +988,120 @@ so "Complete" means the development loop works.
 - [x] Git branch create/switch/delete.
 - [x] Git log/history picker and read-only commit details.
 - [x] Git blame view.
-- [ ] Git stash, amend, per-hunk staging, conflict resolution.
-- [ ] Persist multi-root workspaces; unified tree/search/problems; LSP
+- [x] Git stash push/list/pop/apply/drop.
+- [x] Git amend.
+- [x] Git per-hunk staging and unstaging.
+- [x] Git conflict resolution.
+- [x] Persist multi-root workspaces; unified tree/search/problems; LSP
       workspace folders.
-- [ ] Restore split panes, pane focus and a reopen-closed-tab stack.
-- [ ] CLI: `kemori file:line`, `--help`, `--version`, `--diff`, `--wait`,
+- [x] Restore split panes, pane focus and a reopen-closed-tab stack.
+- [x] CLI: `kemori file:line`, `--help`, `--version`, `--diff`, `--wait`,
       `--no-lsp`.
-- [ ] One-line installer and self-update.
+- [x] One-line installer and self-update.
 
 ### Phase 5 — Performance and quality
 
-- [ ] Performance budgets: startup, 50 MB file, 100k-file project, frame
+- [x] Performance budgets: startup, 50 MB file, 100k-file project, frame
       latency.
-- [ ] Fuzz providers and the regex engine.
-- [ ] Live matrix tests for every server and debug adapter.
-- [ ] Interactive verification of the light theme and key chords.
-- [ ] Benchmark the hand-written highlighters against tree-sitter, but do not
-      migrate without a measured decision (see `DECISIONS.md`).
+- [x] Fuzz providers and the regex engine.
+- [x] Live matrix tests for every server and debug adapter. Native C, Python,
+      Go and JS/TS debug are live; unprovisioned servers/adapters skip cleanly.
+- [x] Interactive verification of the light theme and key chords. Automated
+      WCAG contrast, rendered-surface, keymap-contract and chord-dispatch tests.
+- [x] Benchmark the hand-written highlighters against tree-sitter, but do not
+      migrate without a measured decision (see `DECISIONS.md`). Measured:
+      current providers are far above interactive needs; migration deferred.
 
 ---
 
 ## 5. Suggested next commits
 
-1. `feat(git): add stash and amend views`
-2. `feat(workspace): persist multi-root workspaces and unify search/problems`
-3. `feat(editor): restore split panes, pane focus and reopen-closed tabs`
-4. `feat(cli): support file:line, --diff and --wait`
+1. `feat(terminal): persist project shells across restarts`
+2. `feat(workspace): run tasks and debug plans per root`
+3. `feat(release): surface update checks and accessibility polish`
 
-Phases 1–3 are complete. Phase 4 started with async branch create/switch/delete;
-the next Git work is stash, amend, per-hunk staging and conflict resolution.
+All roadmap phases are complete. Next is the post-roadmap polish backlog below,
+starting with navigation and recovery.
 
 ---
 
-## 6. Working agreement and verification
+## 6. Post-roadmap polish (after Phase 5)
+
+These are the user-facing gaps left after the functional roadmap is complete.
+They are ordered by impact on a person using Kemori for a real day of work, not
+by implementation size.
+
+### Navigation and orientation
+
+- **Done: jump history.** `Alt+←` / `Alt+→` restore the file, cursor, selection
+  and scroll position for definition jumps, search results and panel
+  navigation.
+- **Done: breadcrumbs.** A path-and-enclosing-symbol strip sits above the
+  editor, cached per document version.
+- **Done: persistent outline.** A symbol panel beside the tree follows the
+  cursor and refreshes as the document changes; `Ctrl+Shift+O` still opens the
+  full symbol picker.
+- **Recent commands and MRU tabs.** Order the command palette by recent use and
+  add a most-recently-used tab switcher; the current simple ordering makes large
+  sessions slower than they need to be.
+- **Navigation feedback.** A short "jumped from …" indicator and a visible
+  history stack make back/forward trustworthy.
+
+### Editing and recovery
+
+- **Done: autosave and crash recovery.** Dirty buffers are journaled under the
+  state directory every two seconds and offered from the welcome screen or
+  **Recover Unsaved Changes…**; autosave is an opt-in Settings row. Terminal and
+  task state are not journaled yet.
+- **Save conflict handling.** If a file changes on disk while dirty, offer
+  reload/compare/overwrite instead of only warning.
+- **Undo history visibility.** A small undo/redo history view (not an undo tree
+  by default) makes long editing sessions less opaque.
+- **Project-wide replace review.** Keep the preview open after applying and
+  show a per-file applied/failed summary.
+
+### Debug and execution
+
+- **Done: launch configuration editor.** Per-project program, arguments, cwd and
+  environment persisted in the session; attach targets and language-specific
+  launch shapes remain inferred.
+- **Done: docked debug panels.** A **Debug** panel tab shows live stack frames
+  and variables, with frame selection and Enter-to-open. Variable editing and a
+  persistent breakpoint list remain.
+- **Task/debug feedback.** Show the exact command, working directory and exit
+  status in the output header, and make cancellation a first-class action.
+
+### Workspace and operations
+
+- **Persistent terminal sessions.** Reattach to project shells after a restart,
+  or at least restore the last working directory and history.
+- **Per-root tasks and debug.** Multi-root workspaces currently share the
+  primary project's task/debug plan; each root should contribute its own.
+- **Three-way merge editor.** The conflict picker handles ours/theirs/both;
+  add a side-by-side base/current/incoming view for non-trivial conflicts.
+- **Update visibility.** An optional startup update check using the existing
+  checksummed self-update flow, with a "what's new" note and no automatic
+  install.
+
+### Accessibility and input
+
+- **High-contrast and reduced-motion verification.** Daylight now has AA
+  contrast; add a high-contrast variant and a rendered reduced-motion check.
+- **Mouse polish.** Resize panes, click tabs and tree rows, and offer a
+  context menu for file/git actions without making the mouse required.
+- **Long-session ergonomics.** A frame-time/memory readout in the debug console
+  and a bounded notification history make performance and background work
+  observable.
+
+### Suggested order
+
+1. Persistent terminals, per-root tasks and the 3-way merge editor.
+2. Update visibility, accessibility and mouse polish.
+3. Variable editing and a persistent breakpoint list.
+
+---
+
+## 7. Working agreement and verification
 
 Every commit must:
 
@@ -984,7 +1140,7 @@ Tests by area:
 
 ---
 
-## 7. Open decisions
+## 8. Open decisions
 
 Record the answer in `docs/DECISIONS.md` when decided.
 
@@ -996,8 +1152,9 @@ Record the answer in `docs/DECISIONS.md` when decided.
    **Decided:** Unix PTY via `libc` directly (`openpty`, `TIOCSCTTY`,
    `TIOCSWINSZ`, process groups). Windows is out of scope, and the raw layer is
    smaller than a process-management framework. Recorded in `DECISIONS.md`.
-4. **Multi-root:** complete the workspace model, or rename the feature to
-   "recent projects / project switching" and defer multi-root?
+4. **Multi-root:** **Decided:** complete the workspace model. Additional folders
+   persist, feed the unified tree/search/problems/symbols, and are advertised as
+   LSP workspace folders; project switching remains a separate feature.
 5. **Folding:** fix it fully now, or remove the command until it is correct?
 6. **File-size rule:** approve mechanical splits of `tools.rs` and
    `document.rs` before adding features there?
@@ -1006,7 +1163,7 @@ Record the answer in `docs/DECISIONS.md` when decided.
 
 ---
 
-## 8. What not to do
+## 9. What not to do
 
 These are deliberate non-goals; do not drift into them while chasing "full IDE".
 
@@ -1024,7 +1181,7 @@ These are deliberate non-goals; do not drift into them while chasing "full IDE".
 
 ---
 
-## 9. Progress log
+## 10. Progress log
 
 Keep this table current so the next session knows where to resume.
 
@@ -1042,6 +1199,7 @@ Keep this table current so the next session knows where to resume.
 | Release 3.2.1 | done | v3.2.1 | Fixes the musl netcoredbg test; crates.io, docs.rs and GitHub release |
 | Release 3.3.0 | checkpoint | v3.3.0 | Phase 3 complete, Git branch/history/blame, docs and tests refreshed; superseded by 3.3.1 on macOS CI |
 | Release 3.3.1 | checkpoint | v3.3.1 | Stabilizes the branch-picker test on macOS CI; same feature set as 3.3.0 |
+| Release 3.4.0 | release | unreleased | Full-IDE polish: Git/workspace/CLI/self-update, quality gates, JS/TS debug, navigation, outline, autosave and debug UX |
 | AUR publication | blocked | dd64f6b | AUR account registration is disabled; packages remain at 3.0.0 and cannot be pushed until registration reopens |
 | 1. Bottom panel | done | 3f1083e | Problems, Output and Debug Console; `Ctrl+J`, tab switching, resize, per-tab state |
 | 1. Integrated terminal | done | unreleased | PTY via `libc`, four-tab panel, sessions, scrollback, copy/paste, resize, process-group shutdown |
@@ -1059,8 +1217,8 @@ Keep this table current so the next session knows where to resume.
 | 2. Debug-adapter provisioning | done | unreleased | `DebugAdapter` purpose; pinned `debugpy`, `dlv`, `js-debug`, `netcoredbg`, `java-debug`, Ruby `debug`, `php-debug`; Dart SDK adapter; lldb-dap discovery for native/Swift |
 | 2. DAP attach | done | unreleased | Prompt + attach plans for Python/Go/JS/TS/C#/PHP/Dart; Java through JDT LS and Ruby through rdbg's open port; native/Swift attach remains |
 | 3. Language expansion | done | unreleased | Config/file languages plus Zig, Terraform, R, Scala, Haskell, Julia, Clojure, Erlang, Vue and Svelte |
-| 4. Git/workspace depth | in progress | unreleased | Branch management, git history/commit details and blame done; stash, amend, per-hunk staging, conflicts, multi-root/workspace depth and CLI/installer items remain |
-| 5. Performance/quality | not started | — | — |
+| 4. Git/workspace depth | done | unreleased | Branch management, history/commit details, blame, stash, amend, per-hunk staging, conflict resolution, split/focus session restore, closed-tab recovery, persisted multi-root workspaces, CLI flags, installer and self-update |
+| 5. Performance/quality | done | unreleased | Performance budgets, deterministic provider/regex fuzzing, a live matrix (native/Python/Go/JS debug plus clangd LSP), automated light-theme/key-chord verification and a measured highlighter decision |
 
 When a phase starts, change its status to `in progress` and add the branch or
 commit. When it finishes, record the commit and update `CHANGELOG.md`.

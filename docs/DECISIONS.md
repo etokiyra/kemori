@@ -96,7 +96,10 @@ this file, and add or change a test.
 - **Split editor.** The editor keeps a single active document; a split stores
   one document index per pane and `editor.active` follows the focused pane, so
   every existing editing path keeps working unchanged. Panes share the tab
-  strip, and closing a pane's file collapses the split.
+  strip, and closing a pane's file collapses the split. The per-project session
+  stores both pane indices and the focused pane so the layout returns exactly;
+  a bounded newest-first stack keeps closed tabs (with cursors) for **Reopen
+  Closed Tab**.
 - **Folding is a view over visible rows.** A fold is a header row plus the
   hidden range below it; the text is never removed. Cursor movement, selections
   and jumps only land on visible rows, and every edit remaps or drops fold
@@ -241,11 +244,13 @@ this file, and add or change a test.
   documentation sends its raw item back and merges the result into both the pool
   and the visible list. Built-in completions carry no raw item and are never
   resolved.
-- **One workspace folder and token-keyed progress.** Initialize declares the
-  current project root as a folder and advertises the client capability; a
-  request for workspace folders returns the same single entry. Work-done tokens
-  are keyed by their JSON spelling, so string and numeric tokens cannot collide;
-  reports merge into the begin state instead of replacing its title.
+- **Every workspace root is one language-server workspace.** Initialize
+  declares the primary root plus every extra folder, and a request for
+  `workspace/workspaceFolders` returns the same list. Adding or removing a folder
+  while a server is ready sends `workspace/didChangeWorkspaceFolders`, so the
+  server does not need a restart. Work-done tokens are keyed by their JSON
+  spelling, so string and numeric tokens cannot collide; reports merge into the
+  begin state instead of replacing its title.
 - **Superseded requests are cancelled before replacement.** `send_request`
   sends `$/cancelRequest` for older pending requests of the same feature, then
   forgets them; timeout expiry does the same. Diagnostics and execute-command
@@ -328,6 +333,26 @@ this file, and add or change a test.
   on stdout; Kemori waits for it, connects, and then uses the socket with the
   same framing and request loop. Adapters that need a caller-supplied port
   (js-debug's `dapDebugServer.js`) get a reserved local port in the launch plan.
+- **Launch overrides are per project and launch-only.** Program, arguments, cwd
+  and environment live in the project session and are edited in an in-app form.
+  Arguments use a small quote-aware splitter; environment entries are
+  whitespace/comma-separated `KEY=VALUE`. The inferred plan remains the default,
+  and adapter-provided child configurations (js-debug) are never rewritten. The
+  form deliberately does not model attach targets or language-specific launch
+  shapes yet.
+- **The docked Debug tab is a view of debugger state, not a second session.**
+  The panel reuses `debug.frames` and `debug.variable_tree`, selecting a frame
+  and opening its source with Enter; it is opened when the debugger stops. It
+  does not duplicate stack/scopes storage, so it cannot drift from the Debug
+  Console or the variable overlay.
+- **Child DAP sessions are relayed, not flattened.** js-debug sends a
+  `startDebugging` reverse request with a launch configuration and
+  `__pendingTargetId`. Kemori opens a second connection to the same listener,
+  initializes it, sends that exact configuration, answers the root request, and
+  keeps the root connection alive while the child session becomes the active
+  one. Child `stopped`/stack/scopes events then drive the normal debugger UI;
+  nested child requests are declined explicitly rather than hanging. Other
+  unknown reverse requests are answered with a failure.
 - **Stack, scopes, variables and watches are pulled on demand.** A stop requests
   `stackTrace`; the top frame requests `scopes`; each scope requests
   `variables`; every watch expression is evaluated in the top frame. Results are
@@ -602,6 +627,38 @@ this file, and add or change a test.
 
 ---
 
+## Performance and quality
+
+- **Hand-written highlighters stay; tree-sitter migration is deferred.** The
+  release-mode benchmark (`scripts/bench-highlighters.sh`) runs all 48 providers
+  over 1 MiB of source with state carried across lines. The slowest median was
+  ~58 ms (~19 MiB/s); most are faster, and a visible editor frame only
+  highlights roughly 1–2 KiB. Matching tree-sitter's grammar quality would add
+  a runtime C dependency plus per-language grammar crates and a query-to-theme
+  mapping, without addressing a measured user-facing latency. Revisit only for
+  a concrete feature that needs grammar-level parsing, with a new measurement.
+- **Fuzzing is deterministic, corpus-driven and invariant-based.** Providers and
+  the regex engine are exercised by a fixed xorshift generator plus a hostile
+  corpus (unclosed quotes/comments, embedded HTML, CRLF, NULs, multibyte text,
+  nesting). The invariants are structural rather than snapshot-based: spans must
+  be ordered and inside their line, diagnostics/symbols/references must stay in
+  range, completions must have labels, and regex matches must return ordered
+  character positions. Deep runs are reproducible from
+  `KEMORI_FUZZ_SEED`/`KEMORI_FUZZ_ITERATIONS`, run under `scripts/fuzz.sh` and
+  have their own CI job, so a failure can be replayed exactly without a
+  nondeterministic fuzzer dependency.
+- **Budgets are measured in release mode, on representative workloads, in a
+  dedicated job.** `tests/performance.rs` creates a real 50 MiB source file, a
+  100k-file project and a 5,000-line document, then asserts startup, open, scan
+  and frame latency against recorded baselines with a wide margin for slower CI
+  filesystems. The tests are `#[ignore]`d in ordinary runs because they create
+  large temporary trees; `scripts/perf.sh` runs them explicitly and CI has a
+  separate `performance` job, so a regression still fails the build. Frame
+  latency is measured through ratatui's `TestBackend`, which exercises the full
+  UI composition without a terminal.
+
+---
+
 ## Terminal
 
 - **The integrated terminal is a Unix PTY built on `libc`.** `openpty` allocates
@@ -645,6 +702,38 @@ this file, and add or change a test.
   through the whole render tree or churning call sites. Adding a theme means
   adding one `Theme` value and one `ThemeId`, nothing else. This keeps Kemori
   recognisable and easy to evolve.
+- **Recovery journals are bounded and separate from the user's files.** A
+  recovery write every two seconds captures dirty buffers under the state
+  directory, capped at 2 MiB per buffer and 8 MiB total. An unrecovered file is
+  never deleted when the current session is clean; restoring it opens dirty
+  buffers through `Document::restore_recovery`, and the next tick rewrites the
+  journal. Autosave is opt-in in Settings because automatically writing the
+  user's files is a stronger promise than journaling: when enabled it waits
+  1.2 s after the last buffer version change, skips read-only buffers and uses
+  the same atomic save path and LSP notifications as `Ctrl+S`. Terminal and task
+  state are deliberately not part of the journal yet.
+- **The outline is a cached view, not a second symbol store.** The sidebar
+  renders the active provider's symbols from the same path/version cache used by
+  breadcrumbs, marks the deepest symbol at or before the cursor, and only
+  recomputes when the document changes. It stays beside the tree when the
+  terminal has room (at least 96 columns), is hidden while the tree filter is
+  open, and its visibility is part of the project session. The source of truth
+  remains the provider scan; the panel never owns editing state.
+- **Navigation history is a pair of bounded stacks.** `record_jump` captures the
+  active file, cursor, selection and scroll before `reveal`/`reveal_lsp`; Back
+  and Forward restore that snapshot through `open_path` without recording a new
+  jump. The stacks are capped at 100 entries and cleared when the workspace
+  changes. Breadcrumbs are workspace-relative path components plus the deepest
+  provider symbol at or before the cursor, with symbols cached by document path
+  and buffer version so the render loop does not rescan the file every frame.
+- **Themes and keys are verified, not eyeballed.** `tests/theme_keymap.rs`
+  computes WCAG relative luminance and contrast for every Daylight text and
+  syntax role against the editor, panel, cursorline, selection and search
+  surfaces, and renders the full UI to ensure a light theme paints only small
+  dark accents (the status pill). Shortcut tests assert uniqueness, valid chord
+  syntax and presence in the generated keymap, while app tests dispatch the fold
+  prefix plus the primary global chords. `tests/keymap.rs` still prevents the
+  README table from drifting from the command registry.
 - **Scenes are drawn on a canvas.** `ui/art.rs` composes each welcome scene by
   placing glyphs at coordinates on a small `Canvas`, then turning runs of equal
   style into spans. This keeps the art symmetric and lets one element animate
@@ -687,6 +776,21 @@ this file, and add or change a test.
 
 ## Product and configuration
 
+- **Self-update is checksum-gated and never elevates.** `kemori --self-update`
+  asks the release API for the latest tag, downloads the platform archive to a
+  scratch directory, verifies it against the release's `SHA256SUMS`, prefers a
+  build the loader can actually start, and renames it over the running
+  executable in the same directory. It refuses to use `sudo`; a package-managed
+  install stays the package manager's responsibility. The same asset names and
+  platform fallback order as `scripts/install.sh` are used, so the two paths
+  cannot drift.
+- **The command line stays small and scriptable.** One optional target accepts
+  `PATH:LINE[:COL]`; a plain path keeps the welcome-screen behaviour, while an
+  explicit position, `--wait` or `--diff` opens the requested surface
+  immediately. `--no-lsp` is a session switch that suppresses server startup
+  without disabling detection or built-in intelligence. `--wait` is explicit
+  even though the TUI is always attached, because editor integrations expect the
+  flag to be accepted; parsing is dependency-free and tested without a TTY.
 - **Zero configuration by default; customisation is in-app.** Kemori must work
   with no file to write. Customisation is reached from inside Kemori (a
   **Settings** screen in the palette); the on-disk settings store under Kemori's

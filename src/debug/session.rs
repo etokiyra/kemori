@@ -17,6 +17,8 @@ use serde_json::{Value, json};
 
 use super::protocol::{read_message, write_message};
 
+mod control;
+
 /// How long Kemori waits for an adapter to answer `initialize` before naming it
 /// broken. The reader thread stays alive either way.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -93,6 +95,13 @@ pub enum DebugEvent {
     },
     /// The adapter wrote to stderr or the protocol failed.
     Failed(String),
+    /// The adapter asked the client to start a child DAP session.
+    StartDebugging {
+        /// The request sequence to answer.
+        request_seq: Value,
+        /// The child launch configuration, including `__pendingTargetId`.
+        configuration: Value,
+    },
 }
 
 /// The reply to one request, for callers that need a value immediately.
@@ -115,6 +124,8 @@ pub struct DebugSession {
     incoming: Receiver<Incoming>,
     next_seq: i64,
     pending: HashMap<i64, String>,
+    /// The DAP `adapterID` from `initialize`, reused in launch/attach configs.
+    adapter_id: String,
     /// Whether the adapter answered `initialize`.
     initialized: bool,
     started: Instant,
@@ -182,6 +193,7 @@ impl DebugSession {
             incoming: rx,
             next_seq: 1,
             pending: HashMap::new(),
+            adapter_id: String::new(),
             initialized: false,
             started: Instant::now(),
             last_stderr: String::new(),
@@ -265,6 +277,24 @@ impl DebugSession {
             }
         };
         let stream = connect_tcp(&address)?;
+        Self::from_stream(stream, Some(child), stderr)
+    }
+
+    /// Connect to an already-running DAP server without spawning an adapter.
+    ///
+    /// js-debug launches its Node target as a child DAP session on the same
+    /// listener; the app opens this second connection when the adapter sends a
+    /// `startDebugging` reverse request.
+    pub fn connect(address: &str) -> Result<DebugSession, String> {
+        let stream = connect_tcp(address)?;
+        Self::from_stream(stream, None, None)
+    }
+
+    fn from_stream(
+        stream: TcpStream,
+        child: Option<Child>,
+        stderr: Option<std::process::ChildStderr>,
+    ) -> Result<DebugSession, String> {
         let reader = stream
             .try_clone()
             .map_err(|err| format!("could not clone the debug socket: {err}"))?;
@@ -291,11 +321,12 @@ impl DebugSession {
             .map_err(|err| format!("could not start the debug reader: {err}"))?;
         spawn_stderr_reader(stderr, tx);
         Ok(DebugSession {
-            child: Some(child),
+            child,
             writer: Box::new(stream),
             incoming: rx,
             next_seq: 1,
             pending: HashMap::new(),
+            adapter_id: String::new(),
             initialized: false,
             started: Instant::now(),
             last_stderr: String::new(),
@@ -319,6 +350,7 @@ impl DebugSession {
 
     /// Send `initialize`; the adapter's `initialized` event follows.
     pub fn initialize(&mut self, adapter_id: &str) -> Result<i64, String> {
+        self.adapter_id = adapter_id.to_string();
         self.request(
             "initialize",
             json!({
@@ -362,56 +394,6 @@ impl DebugSession {
                 "lines": breakpoints.iter().map(|breakpoint| breakpoint.line + 1).collect::<Vec<_>>(),
             }),
         )
-    }
-
-    /// Launch a program. `stop_on_entry` asks the adapter to stop before the
-    /// first statement, which is useful when there is no breakpoint yet.
-    pub fn launch(
-        &mut self,
-        program: &Path,
-        cwd: &Path,
-        mode: Option<&str>,
-    ) -> Result<i64, String> {
-        let mut arguments = json!({
-            "program": program.to_string_lossy(),
-            "cwd": cwd.to_string_lossy(),
-            "stopOnEntry": false,
-            "console": "internalConsole",
-            "justMyCode": true,
-        });
-        if let Some(mode) = mode {
-            arguments["mode"] = json!(mode);
-        }
-        self.request("launch", arguments)
-    }
-
-    pub fn configuration_done(&mut self) -> Result<i64, String> {
-        self.request("configurationDone", json!({}))
-    }
-
-    pub fn continue_(&mut self, thread_id: Option<i64>) -> Result<i64, String> {
-        let mut args = json!({});
-        if let Some(thread_id) = thread_id {
-            args["threadId"] = json!(thread_id);
-            args["singleThread"] = json!(false);
-        }
-        self.request("continue", args)
-    }
-
-    pub fn next(&mut self, thread_id: Option<i64>) -> Result<i64, String> {
-        self.request("next", thread_args(thread_id))
-    }
-
-    pub fn step_in(&mut self, thread_id: Option<i64>) -> Result<i64, String> {
-        self.request("stepIn", thread_args(thread_id))
-    }
-
-    pub fn step_out(&mut self, thread_id: Option<i64>) -> Result<i64, String> {
-        self.request("stepOut", thread_args(thread_id))
-    }
-
-    pub fn pause(&mut self, thread_id: Option<i64>) -> Result<i64, String> {
-        self.request("pause", thread_args(thread_id))
     }
 
     pub fn stack_trace(&mut self, thread_id: i64) -> Result<i64, String> {
@@ -544,6 +526,30 @@ impl DebugSession {
                 }
                 events
             }
+            Some("request") => {
+                let command = value.get("command").and_then(Value::as_str).unwrap_or("");
+                let request_seq = value.get("seq").cloned().unwrap_or(Value::Null);
+                if command == "startDebugging" {
+                    let configuration = value
+                        .get("arguments")
+                        .and_then(|arguments| arguments.get("configuration"))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    vec![DebugEvent::StartDebugging {
+                        request_seq,
+                        configuration,
+                    }]
+                } else {
+                    let _ = self.respond_request(
+                        command,
+                        &request_seq,
+                        false,
+                        Value::Null,
+                        Some("unsupported reverse request"),
+                    );
+                    vec![]
+                }
+            }
             Some("event") => match value.get("event").and_then(Value::as_str) {
                 Some("initialized") => vec![DebugEvent::Initialized],
                 Some("stopped") => {
@@ -584,22 +590,6 @@ impl DebugSession {
                 Some("capabilities") => vec![],
                 Some(_) | None => vec![],
             },
-            Some("request") => {
-                // Reverse requests (runInTerminal, etc.) are not implemented;
-                // answer explicitly so the adapter does not wait forever.
-                if let Some(id) = value.get("seq").and_then(Value::as_i64) {
-                    let response = json!({
-                        "seq": self.next_seq,
-                        "type": "response",
-                        "request_seq": id,
-                        "success": false,
-                        "message": "Kemori does not implement this reverse request",
-                    });
-                    self.next_seq += 1;
-                    let _ = write_message(&mut self.writer, &response);
-                }
-                vec![]
-            }
             _ => vec![],
         }
     }

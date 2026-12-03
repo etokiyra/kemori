@@ -192,7 +192,7 @@ impl LanguageProvider for MakefileProvider {
 
         if recipe {
             highlight_references(&chars, 0, end, &mut spans);
-            return (spans, HighlightState::default());
+            return (finish(spans), HighlightState::default());
         }
 
         let first = chars.iter().position(|c| !c.is_whitespace());
@@ -206,7 +206,7 @@ impl LanguageProvider for MakefileProvider {
             if DIRECTIVES.iter().any(|(name, _)| *name == word) {
                 push(&mut spans, first, word_end, TokenKind::Keyword);
                 highlight_references(&chars, word_end, end, &mut spans);
-                return (spans, HighlightState::default());
+                return (finish(spans), HighlightState::default());
             }
         }
 
@@ -232,8 +232,15 @@ impl LanguageProvider for MakefileProvider {
         }
 
         highlight_references(&chars, 0, end, &mut spans);
-        (spans, HighlightState::default())
+        (finish(spans), HighlightState::default())
     }
+}
+
+/// Sort spans by start position; different scanners append in independent
+/// passes, so comment/reference order is not necessarily source order.
+fn finish(mut spans: Vec<HighlightSpan>) -> Vec<HighlightSpan> {
+    spans.sort_by_key(|span| span.range.start);
+    spans
 }
 
 fn push(spans: &mut Vec<HighlightSpan>, start: usize, end: usize, kind: TokenKind) {
@@ -641,5 +648,22 @@ mod tests {
         let detected = crate::language::LanguageService::builtin().detect_file(&path, &[]);
         assert_eq!(detected.language, LanguageId::Makefile);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod fuzz_regressions {
+    use super::*;
+
+    #[test]
+    fn comment_and_reference_spans_are_source_ordered() {
+        let line = "{{ mustache }} ${interpolation} #{ruby}";
+        let (spans, _) = MakefileProvider.highlight(line, HighlightState::default());
+        assert!(
+            spans
+                .windows(2)
+                .all(|pair| pair[0].range.end <= pair[1].range.start),
+            "spans were not ordered: {spans:?}"
+        );
     }
 }

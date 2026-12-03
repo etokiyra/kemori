@@ -131,7 +131,7 @@ src/
     │   ├── mod.rs          # gutter, syntax, cursorline, indent guides
     │   └── tests.rs        # scroll and inline-note unit tests
     ├── file_tree.rs        # project sidebar
-    ├── panel.rs            # bottom panel: Problems, Output, Debug Console
+    ├── panel.rs            # bottom panel: Problems, Output, Debug, Debug Console
     ├── project_search.rs   # project search and replace overlay
     ├── status_bar.rs       # the Mellow statusline
     ├── overlay.rs          # palette, quick open, prompts, directory picker

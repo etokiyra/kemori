@@ -697,6 +697,12 @@ fn boolean_and_editor_settings_apply_live() {
         "inline diagnostics hide immediately"
     );
 
+    select_setting(&mut app, SettingsRow::Autosave);
+    app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    assert!(app.settings.autosave);
+    app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    assert!(!app.settings.autosave);
+
     select_setting(&mut app, SettingsRow::FormatOnSave);
     app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
     assert!(app.settings.format_on_save);
@@ -767,6 +773,7 @@ fn new_with_settings_applies_preferences() {
         indent_width: Some(2),
         use_spaces: false,
         auto_completion: false,
+        autosave: true,
         format_on_save: true,
         motion: false,
         inline_diagnostics: false,

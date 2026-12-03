@@ -360,7 +360,7 @@ fn the_bottom_panel_toggles_and_cycles_tabs() {
         KeyCode::PageDown,
         KeyModifiers::CONTROL | KeyModifiers::SHIFT,
     ));
-    assert_eq!(app.panel.tab, panel::PanelTab::DebugConsole);
+    assert_eq!(app.panel.tab, panel::PanelTab::Debug);
 
     // Esc returns the keyboard to the editor without hiding the panel.
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));

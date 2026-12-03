@@ -37,12 +37,62 @@ impl App {
         };
 
         self.background
-            .git_apply_patch(root, path, staged, patch, reverse);
+            .git_apply_patch(root, path, staged, patch, reverse, Some(staged));
         self.set_status(if reverse {
             "Reverting hunk…".to_string()
         } else {
             "Applying hunk…".to_string()
         });
+    }
+
+    /// Stage the selected hunk from the working-tree diff.
+    pub(super) fn stage_diff_hunk(&mut self) {
+        let (root, path, staged, patch) = match &self.overlay {
+            Overlay::Diff(diff) => {
+                let (Some(root), Some(path), Some(patch)) = (
+                    diff.root.clone(),
+                    diff.path.clone(),
+                    diff.current_hunk_patch(),
+                ) else {
+                    self.set_error("This hunk cannot be staged");
+                    return;
+                };
+                (root, path, diff.staged, patch)
+            }
+            _ => return,
+        };
+        if staged {
+            self.set_status("This hunk is already staged");
+            return;
+        }
+        self.background
+            .git_apply_patch(root, path, true, patch, false, None);
+        self.set_status("Staging hunk…");
+    }
+
+    /// Unstage the selected hunk from the staged diff.
+    pub(super) fn unstage_diff_hunk(&mut self) {
+        let (root, path, staged, patch) = match &self.overlay {
+            Overlay::Diff(diff) => {
+                let (Some(root), Some(path), Some(patch)) = (
+                    diff.root.clone(),
+                    diff.path.clone(),
+                    diff.current_hunk_patch(),
+                ) else {
+                    self.set_error("This hunk cannot be unstaged");
+                    return;
+                };
+                (root, path, diff.staged, patch)
+            }
+            _ => return,
+        };
+        if !staged {
+            self.set_status("Open the staged diff to unstage a hunk");
+            return;
+        }
+        self.background
+            .git_apply_patch(root, path, true, patch, true, None);
+        self.set_status("Unstaging hunk…");
     }
 
     pub(super) fn git_push(&mut self) {
@@ -461,5 +511,187 @@ impl App {
             format!("Blame · {relative}"),
             lines,
         ));
+    }
+}
+
+impl App {
+    /// Prompt for a stash message.
+    pub(super) fn open_stash_prompt(&mut self) {
+        if !self.workspace.git.available {
+            self.set_status("Not a git repository");
+            return;
+        }
+        self.open_prompt(
+            PromptKind::StashMessage,
+            "Stash message",
+            "work in progress",
+        );
+    }
+
+    /// Load saved stashes and open the stash picker.
+    pub(super) fn open_stash_picker(&mut self) {
+        if !self.workspace.git.available {
+            self.set_status("Not a git repository");
+            return;
+        }
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_stashes(root);
+        self.set_status("Loading stashes…");
+    }
+
+    /// Build the stash picker from a completed background request.
+    pub(super) fn show_stash_picker(&mut self, stashes: Vec<crate::git::GitStash>) {
+        if stashes.is_empty() {
+            self.set_status("No stashes");
+            return;
+        }
+        let items = stashes
+            .into_iter()
+            .map(|stash| {
+                PickerItem::new(
+                    stash.message,
+                    format!("{} · {}", stash.selector, stash.date),
+                    PickerAction::StashPop(stash.index),
+                )
+            })
+            .collect();
+        let mut picker = Picker::new(
+            "Stashes",
+            "Filter stashes…  ·  Enter pops  ·  a applies  ·  d drops",
+            items,
+        );
+        picker.refilter();
+        self.overlay = Overlay::Picker(picker);
+    }
+
+    /// Save working-tree changes to a stash on the worker.
+    pub(super) fn stash_changes(&mut self, message: String) {
+        if let Some(running) = self.pending_git_op {
+            self.set_status(format!("{running} is already running"));
+            return;
+        }
+        self.pending_git_op = Some("Stash");
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_stash_push(root, message);
+        self.set_status("Stashing changes…");
+    }
+
+    /// Pop a stash on the worker.
+    pub(super) fn stash_pop(&mut self, index: usize) {
+        if let Some(running) = self.pending_git_op {
+            self.set_status(format!("{running} is already running"));
+            return;
+        }
+        self.pending_git_op = Some("Pop stash");
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_stash_pop(root, index);
+        self.set_status("Popping stash…");
+    }
+
+    /// Apply a stash without dropping it.
+    pub(super) fn stash_apply(&mut self, index: usize) {
+        if let Some(running) = self.pending_git_op {
+            self.set_status(format!("{running} is already running"));
+            return;
+        }
+        self.pending_git_op = Some("Apply stash");
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_stash_apply(root, index);
+        self.set_status("Applying stash…");
+    }
+
+    /// Drop a stash without applying it.
+    pub(super) fn stash_drop(&mut self, index: usize) {
+        if let Some(running) = self.pending_git_op {
+            self.set_status(format!("{running} is already running"));
+            return;
+        }
+        self.pending_git_op = Some("Drop stash");
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_stash_drop(root, index);
+        self.set_status("Dropping stash…");
+    }
+}
+
+impl App {
+    /// Prompt for a replacement message for the tip commit.
+    pub(super) fn open_amend_prompt(&mut self) {
+        if !self.workspace.git.available {
+            self.set_status("Not a git repository");
+            return;
+        }
+        self.open_prompt(
+            PromptKind::AmendMessage,
+            "Amend last commit",
+            "new commit message",
+        );
+    }
+
+    /// Amend the tip commit on the worker.
+    pub(super) fn amend_last_commit(&mut self, message: String) {
+        if let Some(running) = self.pending_git_op {
+            self.set_status(format!("{running} is already running"));
+            return;
+        }
+        self.pending_git_op = Some("Amend commit");
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_amend(root, message);
+        self.set_status("Amending commit…");
+    }
+}
+
+impl App {
+    /// Load conflicted files and open the conflict picker.
+    pub(super) fn open_conflict_picker(&mut self) {
+        if !self.workspace.git.available {
+            self.set_status("Not a git repository");
+            return;
+        }
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_conflicts(root);
+        self.set_status("Loading conflicts…");
+    }
+
+    /// Build the conflict picker from a completed background request.
+    pub(super) fn show_conflict_picker(&mut self, paths: Vec<PathBuf>) {
+        if paths.is_empty() {
+            self.set_status("No merge conflicts");
+            return;
+        }
+        let root = self.workspace.root().to_path_buf();
+        let items = paths
+            .into_iter()
+            .map(|path| {
+                let relative = path
+                    .strip_prefix(&root)
+                    .unwrap_or(&path)
+                    .display()
+                    .to_string();
+                PickerItem::new(
+                    relative,
+                    "conflict  ·  o current  ·  t incoming  ·  b both",
+                    PickerAction::OpenPath(path),
+                )
+            })
+            .collect();
+        let mut picker = Picker::new(
+            "Conflicts",
+            "Filter conflicts…  ·  Enter opens  ·  o/t/b resolves",
+            items,
+        );
+        picker.refilter();
+        self.overlay = Overlay::Picker(picker);
+    }
+
+    /// Keep one side of a conflicted file on the worker.
+    pub(super) fn resolve_conflict(&mut self, path: PathBuf, side: crate::git::ConflictSide) {
+        if let Some(running) = self.pending_git_op {
+            self.set_status(format!("{running} is already running"));
+            return;
+        }
+        self.pending_git_op = Some("Resolve conflict");
+        let root = self.workspace.root().to_path_buf();
+        self.background.git_resolve_conflict(root, path, side);
+        self.set_status(format!("Resolving conflict with {} side…", side.label()));
     }
 }

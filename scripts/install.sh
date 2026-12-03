@@ -193,5 +193,6 @@ if [ "$unreachable_dir" = 1 ]; then
     say "    echo 'export PATH=\"$dir:\$PATH\"' >> ~/.profile"
     say ""
 else
-    say "  Run it with:  $BIN ."
+    say "  Run it with:     $BIN ."
+    say "  Update later:    $BIN --self-update"
 fi

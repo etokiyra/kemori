@@ -6,7 +6,7 @@
 //! itself stays uncluttered.
 
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, BorderType, Paragraph};
@@ -36,6 +36,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
         PanelTab::Problems => render_problems(frame, inner, app),
         PanelTab::Output => render_output(frame, inner, app),
         PanelTab::Terminal => render_terminal(frame, inner, app),
+        PanelTab::Debug => render_debug(frame, inner, app),
         PanelTab::DebugConsole => render_debug_console(frame, inner, app),
     }
 }
@@ -89,6 +90,12 @@ fn keys_line(app: &App) -> Line<'static> {
         Span::styled(" Tab switch ", theme::muted()),
     ];
     if matches!(app.panel.tab, PanelTab::Problems | PanelTab::Output) {
+        spans.push(Span::styled("·", theme::dim()));
+        spans.push(Span::styled(" Enter open ", theme::muted()));
+    }
+    if app.panel.tab == PanelTab::Debug {
+        spans.push(Span::styled("·", theme::dim()));
+        spans.push(Span::styled(" ↑↓ frame ", theme::muted()));
         spans.push(Span::styled("·", theme::dim()));
         spans.push(Span::styled(" Enter open ", theme::muted()));
     }
@@ -313,6 +320,98 @@ fn render_terminal(frame: &mut Frame, area: Rect, app: &mut App) {
                 .saturating_add(row.min(u16::MAX as usize) as u16),
         ));
     }
+}
+
+fn render_debug(frame: &mut Frame, area: Rect, app: &App) {
+    use crate::app::debug::DebugStatus;
+    if app.debug.status == DebugStatus::Inactive && app.debug.frames.is_empty() {
+        render_message(
+            frame,
+            area,
+            "No active debug session.",
+            "Start debugging from the palette; stack frames and variables stay docked here.",
+        );
+        return;
+    }
+    if area.height > 0 {
+        let status = Span::styled(
+            format!(" Debug: {} ", app.debug.status.label()),
+            theme::accent_bold(),
+        );
+        frame.render_widget(
+            Paragraph::new(Line::from(status)),
+            Rect { height: 1, ..area },
+        );
+    }
+    let content = Rect {
+        y: area.y.saturating_add(1),
+        height: area.height.saturating_sub(1),
+        ..area
+    };
+    let halves = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Ratio(2, 5), Constraint::Ratio(3, 5)])
+        .split(content);
+
+    let mut stack = vec![Line::from(Span::styled(" Stack", theme::muted()))];
+    if app.debug.frames.is_empty() {
+        stack.push(Line::from(Span::styled("  (no frames)", theme::dim())));
+    } else {
+        for (index, frame) in app
+            .debug
+            .frames
+            .iter()
+            .enumerate()
+            .take((halves[0].height as usize).saturating_sub(1))
+        {
+            let selected = index == app.panel.debug_frame_selected;
+            let location = frame
+                .path
+                .as_ref()
+                .and_then(|path| path.file_name())
+                .and_then(|name| name.to_str())
+                .unwrap_or("");
+            let text = format!("  {} {}  {location}:{}", index + 1, frame.name, frame.line);
+            let style = if selected {
+                theme::selectable(theme::menu_selected_bg())
+            } else {
+                theme::text()
+            };
+            stack.push(Line::from(Span::styled(text, style)));
+        }
+    }
+    frame.render_widget(Paragraph::new(Text::from(stack)), halves[0]);
+
+    let mut variables = vec![Line::from(Span::styled(" Variables", theme::muted()))];
+    let tree = &app.debug.variable_tree;
+    if tree.is_empty() {
+        variables.push(Line::from(Span::styled("  (no variables)", theme::dim())));
+    } else {
+        let visible = tree.visible();
+        for (row, index) in visible
+            .iter()
+            .enumerate()
+            .take((halves[1].height as usize).saturating_sub(1))
+        {
+            let Some(entry) = tree.entry(*index) else {
+                continue;
+            };
+            let indent = "  ".repeat(entry.depth + 1);
+            let value = if entry.value.is_empty() {
+                String::new()
+            } else {
+                format!(" = {}", entry.value)
+            };
+            let text = format!("{indent}{}{}", entry.name, value);
+            let style = if row == tree.selected {
+                theme::selectable(theme::menu_selected_bg())
+            } else {
+                theme::text()
+            };
+            variables.push(Line::from(Span::styled(text, style)));
+        }
+    }
+    frame.render_widget(Paragraph::new(Text::from(variables)), halves[1]);
 }
 
 fn render_debug_console(frame: &mut Frame, area: Rect, app: &App) {

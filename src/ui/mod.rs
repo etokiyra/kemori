@@ -1,9 +1,11 @@
 //! Rendering for every Kemori surface.
 
 pub mod art;
+mod breadcrumbs;
 pub mod editor;
 pub mod file_tree;
 pub mod header;
+mod outline;
 pub mod overlay;
 pub mod panel;
 pub mod project_search;
@@ -83,6 +85,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         Overlay::ReplacePreview(preview) => overlay::render_replace_preview(frame, area, preview),
         Overlay::ProjectSearch(state) => project_search::render(frame, area, state),
         Overlay::Variables => overlay::render_variables(frame, area, &app.debug.variable_tree),
+        Overlay::LaunchConfig(state) => overlay::render_launch_config(frame, area, state),
     }
 
     if app.overlay.is_none() {
@@ -103,9 +106,22 @@ pub fn render(frame: &mut Frame, app: &mut App) {
 
 fn render_body(frame: &mut Frame, area: Rect, app: &mut App) {
     if app.tree_visible {
+        let outline = app.outline_visible
+            && area.width >= 96
+            && app.tree_filter.is_none()
+            && !app.editor.is_empty();
+        let constraints: &[Constraint] = if outline {
+            &[
+                Constraint::Length(30),
+                Constraint::Length(28),
+                Constraint::Min(1),
+            ]
+        } else {
+            &[Constraint::Length(30), Constraint::Min(1)]
+        };
         let chunks = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Length(30), Constraint::Min(1)])
+            .constraints(constraints.to_vec())
             .split(area);
         if let Some(filter) = &app.tree_filter {
             file_tree::render_filter(frame, chunks[0], filter, app.focus == Focus::FileTree);
@@ -118,7 +134,13 @@ fn render_body(frame: &mut Frame, area: Rect, app: &mut App) {
                 app.focus == Focus::FileTree,
             );
         }
-        render_editor_area(frame, chunks[1], app);
+        if outline {
+            let entries = app.active_outline();
+            outline::render(frame, chunks[1], &entries);
+            render_editor_area(frame, chunks[2], app);
+        } else {
+            render_editor_area(frame, chunks[1], app);
+        }
     } else {
         render_editor_area(frame, area, app);
     }
@@ -132,13 +154,29 @@ fn render_editor_area(frame: &mut Frame, area: Rect, app: &mut App) {
         return;
     }
 
+    let breadcrumb = area.height > 3;
+    let constraints: &[Constraint] = if breadcrumb {
+        &[
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(1),
+        ]
+    } else {
+        &[Constraint::Length(1), Constraint::Min(1)]
+    };
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Min(1)])
+        .constraints(constraints.to_vec())
         .split(area);
 
     tabs::render(frame, chunks[0], &app.editor);
-    let body = chunks[1];
+    let body = if breadcrumb {
+        let crumbs = app.active_breadcrumbs();
+        breadcrumbs::render(frame, chunks[1], &crumbs);
+        chunks[2]
+    } else {
+        chunks[1]
+    };
     app.viewport_height = body.height.saturating_sub(2) as usize;
     app.cursor_screen = None;
     app.editor_body_rect = Some(body);

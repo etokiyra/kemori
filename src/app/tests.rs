@@ -17,3 +17,11 @@ include!("tests_15.rs");
 include!("tests_16.rs");
 
 include!("tests_17.rs");
+include!("tests_18.rs");
+include!("tests_19.rs");
+include!("tests_20.rs");
+include!("tests_21.rs");
+include!("tests_22.rs");
+include!("tests_23.rs");
+include!("tests_24.rs");
+include!("tests_25.rs");

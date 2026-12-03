@@ -11,6 +11,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
 
+use crate::app::LaunchConfigState;
 use crate::app::overlay::{
     CompletionState, DiffLineKind, DiffState, DirEntryKind, DirPicker, Help, HoverState,
     NewProject, NewProjectStep, Picker, Prompt, ReplacePreview, Search, SearchField,
@@ -29,6 +30,7 @@ include!("overlay_replace.rs");
 include!("overlay_search.rs");
 include!("overlay_project.rs");
 include!("overlay_variables.rs");
+include!("overlay_launch.rs");
 
 /// Render a filterable list (command palette / quick open).
 pub fn render_picker(frame: &mut Frame, area: Rect, picker: &Picker) {
@@ -386,6 +388,7 @@ fn setting_value(row: SettingsRow, settings: &Settings) -> String {
         SettingsRow::UseSpaces => on_off(settings.use_spaces),
         SettingsRow::InlineDiagnostics => on_off(settings.inline_diagnostics),
         SettingsRow::AutoCompletion => on_off(settings.auto_completion),
+        SettingsRow::Autosave => on_off(settings.autosave),
         SettingsRow::FormatOnSave => on_off(settings.format_on_save),
         SettingsRow::Header(_) | SettingsRow::Reset | SettingsRow::Back => String::new(),
     }

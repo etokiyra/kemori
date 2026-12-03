@@ -409,6 +409,25 @@ impl Document {
         Ok(true)
     }
 
+    /// Restore text captured by crash recovery as an unsaved buffer.
+    pub fn restore_recovery(&mut self, text: &str, cursor: Position) {
+        self.buffer.replace_contents(text);
+        self.buffer.mark_dirty();
+        self.history.clear();
+        self.indent_width = self
+            .indent_preferred
+            .unwrap_or_else(|| detect_indent_width(text));
+        self.selection = None;
+        self.cursors.clear();
+        self.preferred_col = None;
+        self.folded.clear();
+        self.server_folds.clear();
+        self.cursor = self.buffer.clamp_position(cursor);
+        self.invalidate_highlight(0);
+        self.clear_diagnostics();
+        self.diagnostics_dirty = true;
+    }
+
     /// Write the buffer and record the resulting modification time.
     pub fn save(&mut self) -> std::io::Result<bool> {
         let saved = self.buffer.save()?;

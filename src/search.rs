@@ -119,6 +119,51 @@ pub fn search_project(
     Ok(matches)
 }
 
+/// Search every workspace folder, preserving root order.
+pub fn search_roots(
+    roots: &[PathBuf],
+    query: &str,
+    options: &SearchOptions,
+    replacement: Option<&str>,
+    limit: usize,
+) -> Result<Vec<SearchMatch>, String> {
+    let mut matches = Vec::new();
+    for root in roots {
+        let remaining = limit.saturating_sub(matches.len());
+        if remaining == 0 {
+            break;
+        }
+        matches.extend(search_project(
+            root,
+            query,
+            options,
+            replacement,
+            remaining,
+        )?);
+    }
+    Ok(matches)
+}
+
+/// Replace every match across workspace folders, merging their outcomes.
+pub fn replace_roots(
+    roots: &[PathBuf],
+    query: &str,
+    options: &SearchOptions,
+    replacement: &str,
+    skip: &HashSet<PathBuf>,
+) -> Result<ReplaceOutcome, String> {
+    let mut combined = ReplaceOutcome::default();
+    for root in roots {
+        let outcome = replace_project(root, query, options, replacement, skip)?;
+        combined.files_changed += outcome.files_changed;
+        combined.replacements += outcome.replacements;
+        combined.changed.extend(outcome.changed);
+        combined.skipped.extend(outcome.skipped);
+        combined.errors.extend(outcome.errors);
+    }
+    Ok(combined)
+}
+
 /// Replace every match in the project, atomically per file.
 ///
 /// `skip` names files the caller must not touch (typically open buffers with

@@ -410,3 +410,26 @@ fn ensure_disk_space(dest: &Path, needed: u64) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Download a release artifact after verifying its SHA-256.
+pub(crate) fn download_artifact(url: &str, dest: &Path, sha256: &str) -> Result<(), String> {
+    download(url, dest, Some(sha256))
+}
+
+/// Fetch a small text document (a release manifest or API response).
+pub(crate) fn fetch_text(url: &str) -> Result<String, String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or(0);
+    let dest = std::env::temp_dir().join(format!(
+        "kemori-fetch-{}-{stamp}.txt",
+        std::process::id()
+    ));
+    let result = curl_download(url, &dest).and_then(|()| {
+        std::fs::read_to_string(&dest)
+            .map_err(|err| format!("could not read {}: {err}", dest.display()))
+    });
+    let _ = std::fs::remove_file(&dest);
+    result
+}

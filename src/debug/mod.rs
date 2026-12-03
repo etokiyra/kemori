@@ -12,6 +12,7 @@
 //! command explains the prerequisite instead of pretending to debug.
 
 mod attach;
+mod config;
 pub mod protocol;
 pub mod session;
 mod swift;
@@ -22,6 +23,7 @@ use std::path::{Path, PathBuf};
 use crate::language::LanguageId;
 
 pub use attach::{AttachTarget, attach_arguments, attach_plan_for, parse_attach_target};
+pub use config::LaunchConfig;
 pub use session::{
     Breakpoint, DebugEvent, DebugSession, Scope, StackFrame, Variable, parse_scopes,
     parse_stack_frames, parse_variables,

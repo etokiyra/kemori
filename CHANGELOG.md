@@ -8,6 +8,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Kemori was previously published as **Koda** (crate `koda-ide`, binary `koda`).
 Historical entries below retain the old name; 3.0.0 is the rename release.
 
+## [3.4.0] - 2026-12-03
+
+### Added
+- **Launch configuration editor and docked debug panels.** Per-project program,
+  argument, working-directory and environment overrides; a Debug panel tab with
+  live stack frames and variables, frame selection and Enter-to-open.
+- **Autosave and crash recovery.** Dirty buffers are journaled under the state
+  directory and can be restored from the welcome screen or **Recover Unsaved
+  Changes…**; optional idle autosave is a Settings toggle.
+- **Persistent document outline.** A symbol panel beside the file tree follows
+  the enclosing symbol at the cursor, refreshes with the buffer and remembers
+  its visibility in the project session.
+- **Jump history and breadcrumbs.** `Alt+←`/`Alt+→` navigate a bounded history
+  that restores file, cursor, selection and scroll position; a breadcrumb strip
+  shows the workspace path and enclosing symbol.
+- **JS/TS debugging works end to end.** The DAP client relays js-debug's
+  `startDebugging` reverse request over a second connection, keeps the root
+  session alive and promotes the child session's breakpoint, stack and scope
+  events to the debugger UI.
+- **Self-update.** `kemori --self-update` checks the latest GitHub release,
+  downloads the asset for the current platform, verifies it against the
+  published `SHA256SUMS`, prefers a build that can load on this system, and
+  atomically replaces the running binary. It never elevates privileges; a
+  package-managed binary that cannot be replaced reports how to reinstall.
+- **Command-line flags.** `kemori PATH:LINE[:COL]` opens a file at a position,
+  `--diff [PATH]` shows a working-tree diff or the changed-files picker,
+  `--wait` opens the target immediately for editor integrations, `--no-lsp`
+  keeps built-in intelligence without starting language servers, and
+  `--help`/`--version` print usage and the version.
+- **Multi-root workspaces.** **Add Folder to Workspace…** opens additional
+  folders beside the primary project and **Remove Folder from Workspace…**
+  drops them. The tree, quick open, tree filter, project search/replace,
+  workspace symbols and problems scan cover every root, and language servers
+  receive all roots as `workspaceFolders` (running servers get
+  `workspace/didChangeWorkspaceFolders`). Roots are persisted in the project
+  session and restored on reopening.
+- **Session layout restoration and tab recovery.** Reopening a project restores
+  the split editor, both pane documents, which pane had focus and the closed-tab
+  stack. **Reopen Closed Tab** (`Ctrl+Shift+X`) restores the newest closed tab
+  with its cursor.
+- **Merge-conflict resolution.** **Resolve Conflicts…** lists conflicted files.
+  `o` keeps the current side, `t` keeps the incoming side, and `b` keeps both
+  while removing conflict markers. Resolution runs on the background worker and
+  stages the resolved file.
+- **Per-hunk staging.** In the diff overlay, `s` stages the selected hunk into
+  the index and `u` unstages it from the staged view. The diff reopens on the
+  side that still has changes, and the index is updated on the background
+  worker.
+- **Git amend.** **Amend Last Commit…** rewrites the tip commit's message and
+  includes changes already staged in the index. It never stages working-tree
+  edits automatically, and the operation runs on the background worker.
+- **Git stashes.** **Stash Changes…** saves tracked working-tree edits with a
+  message. **Stashes…** lists saved entries; Enter pops, `a` applies while
+  keeping the stash, and `d` drops it. Stash work runs on the background worker.
+- **Git blame.** **Show Blame** annotates the active file with the short commit,
+  author, date and source line for every line, loaded asynchronously and shown in
+  a scrollable read-only overlay.
+- **Git history and commit details.** A **Git History…** picker lists recent
+  commits with subject, short hash, author and date. Selecting one loads the
+  full `git show` output into a scrollable read-only overlay. Both the log and
+  commit details load on the background worker.
+- **Git branch management.** A **Switch Branch…** picker lists local branches,
+  marks the current one and can create a new branch. `d` deletes the selected
+  non-current branch after switching. All branch work runs on the background
+  worker and refreshes the status bar/changed-files state when it finishes.
+
+### Fixed
+- **Daylight's lower-contrast roles were darkened.** Syntax comments,
+  strings, operators and status colours now meet WCAG AA 4.5:1 against the
+  theme's editor, panel and cursorline surfaces.
+- **DAP launch configs now carry `type`, `request` and `name`.** This is the
+  standard launch shape adapters such as js-debug expect; the fields are
+  populated from the negotiated `adapterID`.
+- **Highlighting handles hostile lines without overlapping spans.** Makefile
+  returns its comment/reference spans in source order, and C/C# no longer treat
+  a `#` inside a block comment that ends on the same line as a preprocessor
+  directive.
+
 ## [3.3.1] - 2026-11-30
 
 ### Fixed
@@ -22,17 +100,6 @@ Historical entries below retain the old name; 3.0.0 is the rename release.
   the tools already installed there.
 
 ### Added
-- **Git blame.** **Show Blame** annotates the active file with the short commit,
-  author, date and source line for every line, loaded asynchronously and shown in
-  a scrollable read-only overlay.
-- **Git history and commit details.** A **Git History…** picker lists recent
-  commits with subject, short hash, author and date. Selecting one loads the
-  full `git show` output into a scrollable read-only overlay. Both the log and
-  commit details load on the background worker.
-- **Git branch management.** A **Switch Branch…** picker lists local branches,
-  marks the current one and can create a new branch. `d` deletes the selected
-  non-current branch after switching. All branch work runs on the background
-  worker and refreshes the status bar/changed-files state when it finishes.
 - **Svelte support.** `.svelte` components are detected and highlighted through
   the HTML/JavaScript/CSS tokenizers with Svelte block markers, block and rune
   completion, template-id/script-declaration symbols, tag diagnostics, hover and

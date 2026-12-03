@@ -64,6 +64,7 @@ impl App {
 
     /// Open `path` and place the cursor at `position`, centred in the viewport.
     pub(super) fn reveal(&mut self, path: PathBuf, position: Position) {
+        self.record_jump();
         self.open_path(path);
         self.jump_to(position);
     }
@@ -73,7 +74,7 @@ impl App {
             self.tree_visible = true;
         }
         self.focus = Focus::FileTree;
-        self.tree_filter = Some(TreeFilter::new(self.workspace.root()));
+        self.tree_filter = Some(TreeFilter::new_roots(&self.workspace.roots()));
     }
 
     /// Toggle the inline diagnostic messages at the end of each line.
@@ -101,6 +102,7 @@ impl App {
     /// Like [`reveal`], but `position` is LSP-encoded and is converted using the
     /// opened document's text before the cursor moves.
     pub(super) fn reveal_lsp(&mut self, path: PathBuf, position: Position) {
+        self.record_jump();
         self.open_path(path);
         let position = self.lsp_position_to_char(position);
         self.jump_to(position);

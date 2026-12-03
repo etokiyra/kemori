@@ -9,163 +9,7 @@ use std::collections::HashMap;
 use crate::language::Capability;
 use crate::language::lsp::RequestKind;
 
-/// Stable command identifiers.
-pub mod ids {
-    pub const SAVE: &str = "file.save";
-    pub const SAVE_ALL: &str = "file.saveAll";
-    pub const SAVE_AS: &str = "file.saveAs";
-    pub const OPEN: &str = "file.open";
-    pub const QUICK_OPEN: &str = "file.quickOpen";
-    pub const CLOSE_TAB: &str = "file.closeTab";
-    pub const CLOSE_ALL: &str = "file.closeAll";
-    pub const REVERT: &str = "file.revert";
-    pub const CONVERT_TO_UTF8: &str = "file.convertToUtf8";
-    pub const CONVERT_LF: &str = "file.lineEndingLf";
-    pub const CONVERT_CRLF: &str = "file.lineEndingCrlf";
-    pub const TRIM_TRAILING_WHITESPACE: &str = "edit.trimTrailingWhitespace";
-    pub const TOGGLE_READ_ONLY: &str = "edit.toggleReadOnly";
-    pub const ENSURE_FINAL_NEWLINE: &str = "edit.ensureFinalNewline";
-    pub const NEW_FILE: &str = "file.new";
-    pub const RENAME_FILE: &str = "file.rename";
-    pub const DELETE_FILE: &str = "file.delete";
-    pub const DUPLICATE_FILE: &str = "file.duplicate";
-    pub const COPY_FILE: &str = "file.copy";
-    pub const QUIT: &str = "app.quit";
-    pub const HOME: &str = "app.home";
-
-    pub const UNDO: &str = "edit.undo";
-    pub const REDO: &str = "edit.redo";
-    pub const SELECT_ALL: &str = "edit.selectAll";
-    pub const SELECT_NEXT: &str = "edit.selectNext";
-    pub const SELECT_ALL_OCCURRENCES: &str = "edit.selectAllOccurrences";
-    pub const ADD_CURSOR_BELOW: &str = "edit.addCursorBelow";
-    pub const ADD_CURSOR_ABOVE: &str = "edit.addCursorAbove";
-    pub const COPY: &str = "edit.copy";
-    pub const CUT: &str = "edit.cut";
-    pub const PASTE: &str = "edit.paste";
-    pub const YANK_POP: &str = "edit.yankPop";
-    pub const COMPLETE: &str = "edit.complete";
-    pub const SNIPPET: &str = "edit.snippet";
-    pub const FIND: &str = "edit.find";
-    pub const FIND_IN_SELECTION: &str = "edit.findInSelection";
-    pub const REPLACE: &str = "edit.replace";
-    pub const REPLACE_IN_SELECTION: &str = "edit.replaceInSelection";
-    pub const REPLACE_ALL: &str = "edit.replaceAll";
-    pub const GOTO_LINE: &str = "edit.gotoLine";
-    pub const TOGGLE_COMMENT: &str = "edit.toggleComment";
-    pub const INDENT: &str = "edit.indent";
-    pub const OUTDENT: &str = "edit.outdent";
-    pub const MOVE_LINE_UP: &str = "edit.moveLineUp";
-    pub const MOVE_LINE_DOWN: &str = "edit.moveLineDown";
-    pub const DUPLICATE_LINE: &str = "edit.duplicateLine";
-    pub const DELETE_LINE: &str = "edit.deleteLine";
-    pub const MATCHING_BRACKET: &str = "edit.matchingBracket";
-    pub const TOGGLE_BREAKPOINT: &str = "debug.toggleBreakpoint";
-    pub const DEBUG_START: &str = "debug.start";
-    pub const DEBUG_ATTACH: &str = "debug.attach";
-    pub const DEBUG_CONTINUE: &str = "debug.continue";
-    pub const DEBUG_STEP_OVER: &str = "debug.stepOver";
-    pub const DEBUG_STEP_INTO: &str = "debug.stepInto";
-    pub const DEBUG_STEP_OUT: &str = "debug.stepOut";
-    pub const DEBUG_PAUSE: &str = "debug.pause";
-    pub const DEBUG_STOP: &str = "debug.stop";
-    pub const DEBUG_STACK: &str = "debug.stack";
-    pub const DEBUG_VARIABLES: &str = "debug.variables";
-    pub const DEBUG_ADD_WATCH: &str = "debug.addWatch";
-    pub const DEBUG_WATCHES: &str = "debug.watches";
-    pub const DEBUG_SET_CONDITION: &str = "debug.setCondition";
-    pub const DEBUG_SET_LOGPOINT: &str = "debug.setLogpoint";
-    pub const FOLD_TOGGLE: &str = "view.foldToggle";
-    pub const FOLD_CLOSE: &str = "view.foldClose";
-    pub const FOLD_OPEN: &str = "view.foldOpen";
-    pub const FOLD_ALL: &str = "view.foldAll";
-    pub const UNFOLD_ALL: &str = "view.unfoldAll";
-
-    pub const FORMAT: &str = "language.format";
-    pub const FORMAT_SELECTION: &str = "language.formatSelection";
-    pub const ORGANIZE_IMPORTS: &str = "language.organizeImports";
-    pub const HOVER: &str = "language.hover";
-    pub const SETUP: &str = "language.setup";
-    pub const SET_LANGUAGE: &str = "language.setLanguage";
-    pub const LANGUAGE_SUPPORT: &str = "language.support";
-    pub const RESTART_SERVER: &str = "language.restartServer";
-    pub const GOTO_DEFINITION: &str = "language.gotoDefinition";
-    pub const FIND_REFERENCES: &str = "language.findReferences";
-    pub const SHOW_SYMBOLS: &str = "language.symbols";
-    pub const RENAME: &str = "language.rename";
-    pub const CODE_ACTIONS: &str = "language.codeActions";
-    pub const CODE_LENS: &str = "language.codeLens";
-    pub const INCOMING_CALLS: &str = "language.incomingCalls";
-    pub const OUTGOING_CALLS: &str = "language.outgoingCalls";
-    pub const SUPERTYPES: &str = "language.supertypes";
-    pub const SUBTYPES: &str = "language.subtypes";
-    pub const IMPLEMENTATION: &str = "language.implementation";
-    pub const TYPE_DEFINITION: &str = "language.typeDefinition";
-    pub const DOCUMENT_LINKS: &str = "language.documentLinks";
-    pub const EXPAND_SELECTION: &str = "edit.expandSelection";
-    pub const SHRINK_SELECTION: &str = "edit.shrinkSelection";
-
-    pub const DIAGNOSTICS_NEXT: &str = "diagnostics.next";
-    pub const DIAGNOSTICS_PREV: &str = "diagnostics.previous";
-    pub const DIAGNOSTICS_LIST: &str = "diagnostics.list";
-    pub const REFRESH_PROBLEMS: &str = "diagnostics.refreshProject";
-
-    pub const WORKSPACE_SYMBOLS: &str = "project.symbols";
-    pub const PROJECT_SEARCH: &str = "project.search";
-    pub const RUN_TASKS: &str = "project.tasks";
-    pub const RUN_ACTIVE_FILE: &str = "project.runFile";
-    pub const CANCEL_TASK: &str = "project.cancelTask";
-    pub const RERUN_TASK: &str = "project.rerunTask";
-    pub const TASK_HISTORY: &str = "project.taskHistory";
-    pub const OPEN_PROJECT: &str = "project.openDir";
-    pub const SWITCH_WORKSPACE: &str = "project.switchWorkspace";
-    pub const NEW_PROJECT: &str = "project.new";
-    pub const SETUP_PROJECT: &str = "project.setup";
-    pub const CHANGED_FILES: &str = "git.changedFiles";
-    pub const GIT_BRANCH: &str = "git.branch";
-    pub const GIT_LOG: &str = "git.log";
-    pub const GIT_BLAME: &str = "git.blame";
-    pub const GIT_BRANCH_CREATE: &str = "git.branchCreate";
-    pub const GIT_COMMIT: &str = "git.commit";
-    pub const GIT_TOGGLE_STAGE: &str = "git.toggleStage";
-    pub const DIFF: &str = "git.diff";
-    pub const GIT_PUSH: &str = "git.push";
-    pub const GIT_PULL: &str = "git.pull";
-    pub const GIT_FETCH: &str = "git.fetch";
-    pub const GITHUB_CREATE_REPO: &str = "github.createRepo";
-    pub const HUNK_NEXT: &str = "git.hunkNext";
-    pub const HUNK_PREV: &str = "git.hunkPrev";
-
-    pub const TOGGLE_TREE: &str = "view.toggleTree";
-    pub const FOCUS_TREE: &str = "view.focusTree";
-    pub const TOGGLE_PANEL: &str = "view.togglePanel";
-    pub const PANEL_PROBLEMS: &str = "view.panelProblems";
-    pub const PANEL_OUTPUT: &str = "view.panelOutput";
-    pub const PANEL_TERMINAL: &str = "view.panelTerminal";
-    pub const PANEL_DEBUG_CONSOLE: &str = "view.panelDebugConsole";
-    pub const PANEL_CLEAR: &str = "view.panelClear";
-    pub const PANEL_GROW: &str = "view.panelGrow";
-    pub const PANEL_SHRINK: &str = "view.panelShrink";
-    pub const TERMINAL_NEW: &str = "view.terminalNew";
-    pub const TERMINAL_CLOSE: &str = "view.terminalClose";
-    pub const TERMINAL_NEXT: &str = "view.terminalNext";
-    pub const TRUST_WORKSPACE: &str = "workspace.trust";
-    pub const REVOKE_TRUST: &str = "workspace.revokeTrust";
-    pub const TOGGLE_HIDDEN: &str = "view.toggleHidden";
-    pub const TOGGLE_INLINE_DIAGNOSTICS: &str = "view.toggleInlineDiagnostics";
-    pub const TOGGLE_WRAP: &str = "view.toggleWrap";
-    pub const REFRESH: &str = "view.refresh";
-    pub const SPLIT: &str = "view.split";
-    pub const FOCUS_PANE: &str = "view.focusPane";
-    pub const FILTER_TREE: &str = "view.filterTree";
-    pub const NEXT_TAB: &str = "view.nextTab";
-    pub const PREV_TAB: &str = "view.previousTab";
-    pub const PALETTE: &str = "view.commandPalette";
-    pub const HELP: &str = "app.help";
-    pub const SETTINGS: &str = "app.settings";
-    pub const TOGGLE_MOTION: &str = "app.toggleMotion";
-    pub const WELCOME_SCENE: &str = "app.welcomeScene";
-}
+pub mod ids;
 
 /// Which stepping command to send to the debugger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,22 +51,18 @@ impl Command {
             capability: None,
         }
     }
-
     fn describes(mut self, description: &'static str) -> Self {
         self.description = description;
         self
     }
-
     fn needs_doc(mut self) -> Self {
         self.needs_doc = true;
         self
     }
-
     fn capability(mut self, capability: Capability) -> Self {
         self.capability = Some(capability);
         self
     }
-
     /// The label shown in the command palette, e.g. `File: Save`.
     pub fn palette_label(&self) -> String {
         format!("{}: {}", self.category, self.title)
@@ -270,6 +110,13 @@ impl CommandRegistry {
             Command::new(CLOSE_TAB, "Close Tab", "File", Some("Ctrl+W"))
                 .describes("Close the active tab")
                 .needs_doc(),
+            Command::new(
+                REOPEN_CLOSED_TAB,
+                "Reopen Closed Tab",
+                "File",
+                Some("Ctrl+Shift+X"),
+            )
+            .describes("Reopen the most recently closed tab and its cursor"),
             Command::new(CLOSE_ALL, "Close All Tabs", "File", None)
                 .describes("Close every open tab"),
             Command::new(REVERT, "Revert File", "File", None)
@@ -295,6 +142,10 @@ impl CommandRegistry {
             Command::new(COPY_FILE, "Copy File…", "File", None)
                 .describes("Copy the selected file to a chosen path"),
             Command::new(QUIT, "Quit", "File", Some("Ctrl+Q")).describes("Leave Kemori"),
+            Command::new(NAV_BACK, "Go Back", "Navigation", Some("Alt+←"))
+                .describes("Return to the previous jump location"),
+            Command::new(NAV_FORWARD, "Go Forward", "Navigation", Some("Alt+→"))
+                .describes("Return to the next jump location"),
             Command::new(HOME, "Welcome Screen", "File", None)
                 .describes("Close all tabs and return to the home screen"),
             Command::new(WELCOME_SCENE, "Change Welcome Scene", "View", None)
@@ -621,6 +472,20 @@ impl CommandRegistry {
                 .describes("Switch between open projects"),
             Command::new(NEW_PROJECT, "Create New Project…", "Project", None)
                 .describes("Scaffold a new Rust, Go, Python or Shell project"),
+            Command::new(
+                WORKSPACE_ADD_ROOT,
+                "Add Folder to Workspace…",
+                "Project",
+                None,
+            )
+            .describes("Open another folder beside the current project"),
+            Command::new(
+                WORKSPACE_REMOVE_ROOT,
+                "Remove Folder from Workspace…",
+                "Project",
+                None,
+            )
+            .describes("Stop showing an additional workspace folder"),
             Command::new(SETUP_PROJECT, "Set Up Project…", "Project", None)
                 .describes("Install the language tooling this project needs"),
             Command::new(RUN_TASKS, "Run Task…", "Project", Some("Ctrl+Shift+R"))
@@ -645,6 +510,14 @@ impl CommandRegistry {
             Command::new(GIT_BLAME, "Show Blame", "Git", None)
                 .describes("Annotate the active file with the commits that last changed each line")
                 .needs_doc(),
+            Command::new(GIT_STASH, "Stash Changes…", "Git", None)
+                .describes("Save working-tree changes to a named stash"),
+            Command::new(GIT_STASHES, "Stashes…", "Git", None)
+                .describes("Browse, pop, apply or drop saved stashes"),
+            Command::new(GIT_AMEND, "Amend Last Commit…", "Git", None)
+                .describes("Rewrite the tip commit's message, including staged changes"),
+            Command::new(GIT_CONFLICTS, "Resolve Conflicts…", "Git", None)
+                .describes("List conflicted files and keep the current, incoming or both sides"),
             Command::new(GIT_COMMIT, "Commit Changes…", "Git", Some("Ctrl+Shift+C"))
                 .describes("Stage all changes and commit with a message"),
             Command::new(GIT_TOGGLE_STAGE, "Stage / Unstage File", "Git", None)
@@ -679,6 +552,8 @@ impl CommandRegistry {
                 Some("Ctrl+B"),
             )
             .describes("Focus the project sidebar, or hide it when focused"),
+            Command::new(TOGGLE_OUTLINE, "Outline: Toggle", "View", None)
+                .describes("Show or hide the document outline below the file tree"),
             Command::new(
                 FOCUS_TREE,
                 "Focus File Tree / Editor",
@@ -770,16 +645,13 @@ impl CommandRegistry {
         ];
         CommandRegistry { commands }
     }
-
     pub fn all(&self) -> &[Command] {
         &self.commands
     }
-
     pub fn get(&self, id: &str) -> Option<&Command> {
         self.commands.iter().find(|c| c.id == id)
     }
 }
-
 include!("keys.rs");
 
 #[cfg(test)]

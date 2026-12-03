@@ -32,16 +32,19 @@ pub enum PanelTab {
     Output,
     /// An interactive shell rooted at the workspace.
     Terminal,
+    /// The live stack and variables of a stopped debug session.
+    Debug,
     /// Messages from the debug-adapter preview.
     DebugConsole,
 }
 
 impl PanelTab {
     /// Every tab, in display order.
-    pub const ALL: [PanelTab; 4] = [
+    pub const ALL: [PanelTab; 5] = [
         PanelTab::Problems,
         PanelTab::Output,
         PanelTab::Terminal,
+        PanelTab::Debug,
         PanelTab::DebugConsole,
     ];
 
@@ -51,6 +54,7 @@ impl PanelTab {
             PanelTab::Problems => "Problems",
             PanelTab::Output => "Output",
             PanelTab::Terminal => "Terminal",
+            PanelTab::Debug => "Debug",
             PanelTab::DebugConsole => "Debug Console",
         }
     }
@@ -59,7 +63,8 @@ impl PanelTab {
         match self {
             PanelTab::Problems => PanelTab::Output,
             PanelTab::Output => PanelTab::Terminal,
-            PanelTab::Terminal => PanelTab::DebugConsole,
+            PanelTab::Terminal => PanelTab::Debug,
+            PanelTab::Debug => PanelTab::DebugConsole,
             PanelTab::DebugConsole => PanelTab::Problems,
         }
     }
@@ -69,7 +74,8 @@ impl PanelTab {
             PanelTab::Problems => PanelTab::DebugConsole,
             PanelTab::Output => PanelTab::Problems,
             PanelTab::Terminal => PanelTab::Output,
-            PanelTab::DebugConsole => PanelTab::Terminal,
+            PanelTab::Debug => PanelTab::Terminal,
+            PanelTab::DebugConsole => PanelTab::Debug,
         }
     }
 }
@@ -96,6 +102,8 @@ pub struct Panel {
     pub problem_selected: usize,
     /// The captured output of the last task.
     pub output: Option<TaskRunState>,
+    /// Selected stack frame in the docked Debug tab.
+    pub debug_frame_selected: usize,
     /// Messages from the debug-adapter preview, oldest first.
     pub debug: Vec<String>,
     /// The selected debug-console message; the view scrolls to keep it visible.
@@ -120,6 +128,7 @@ impl Default for Panel {
             height: PANEL_DEFAULT_HEIGHT,
             problem_selected: 0,
             output: None,
+            debug_frame_selected: 0,
             debug: Vec::new(),
             debug_selected: 0,
             task_problems: Vec::new(),
@@ -153,6 +162,7 @@ impl App {
             ids::TOGGLE_PANEL => self.toggle_panel(),
             ids::PANEL_PROBLEMS => self.show_panel(PanelTab::Problems),
             ids::PANEL_OUTPUT => self.show_panel(PanelTab::Output),
+            ids::PANEL_DEBUG => self.show_panel(PanelTab::Debug),
             ids::PANEL_DEBUG_CONSOLE => self.show_panel(PanelTab::DebugConsole),
             ids::PANEL_CLEAR => self.clear_panel(),
             ids::PANEL_GROW => self.panel.grow(),
@@ -209,7 +219,7 @@ impl App {
             .filter_map(|doc| doc.buffer.path.clone())
             .collect();
         self.background
-            .project_diagnostics(self.workspace.root().to_path_buf(), skip, revision);
+            .project_diagnostics(self.workspace.roots(), skip, revision);
         self.panel.lsp_workspace_problems.clear();
         self.request_workspace_lsp_diagnostics();
         self.set_status("Scanning project problems…");
@@ -225,10 +235,9 @@ impl App {
             return false;
         }
         self.pending_project_diagnostics = None;
-        let root = self.workspace.root().to_path_buf();
         let mut entries = Vec::new();
         for file in problems {
-            let display = project_relative(&root, &file.path);
+            let display = self.workspace.relative_path(&file.path);
             for diagnostic in file.diagnostics {
                 entries.push(ProblemEntry {
                     path: file.path.clone(),
@@ -262,13 +271,12 @@ impl App {
     /// documents, not a second diagnostics store. Unsaved buffers are skipped
     /// because they have no path to jump back to.
     pub fn panel_problems(&self) -> Vec<ProblemEntry> {
-        let root = self.workspace.root();
         let mut problems = Vec::new();
         for doc in &self.editor.documents {
             let Some(path) = doc.buffer.path.clone() else {
                 continue;
             };
-            let file = project_relative(root, &path);
+            let file = self.workspace.relative_path(&path);
             for diagnostic in doc.diagnostics() {
                 problems.push(ProblemEntry {
                     path: path.clone(),
@@ -327,7 +335,8 @@ impl App {
             KeyCode::Char('1') => self.switch_panel_tab(PanelTab::Problems),
             KeyCode::Char('2') => self.switch_panel_tab(PanelTab::Output),
             KeyCode::Char('3') => self.switch_panel_tab(PanelTab::Terminal),
-            KeyCode::Char('4') => self.switch_panel_tab(PanelTab::DebugConsole),
+            KeyCode::Char('4') => self.switch_panel_tab(PanelTab::Debug),
+            KeyCode::Char('5') => self.switch_panel_tab(PanelTab::DebugConsole),
             KeyCode::Up => self.move_panel_selection(-1),
             KeyCode::Down => self.move_panel_selection(1),
             KeyCode::PageUp => self.move_panel_selection(-PANEL_PAGE),
@@ -367,6 +376,11 @@ impl App {
                 // Dragging through the scrollback mirrors the arrow keys.
                 self.terminals.scroll_active(-delta as isize);
             }
+            PanelTab::Debug => {
+                let last = self.debug.frames.len().saturating_sub(1);
+                let next = self.panel.debug_frame_selected as i64 + delta;
+                self.panel.debug_frame_selected = next.clamp(0, last as i64) as usize;
+            }
             PanelTab::DebugConsole => {
                 let last = self.panel.debug.len().saturating_sub(1);
                 let next = self.panel.debug_selected as i64 + delta;
@@ -393,6 +407,13 @@ impl App {
                 } else {
                     self.terminals.scroll_active(isize::MAX / 4);
                 }
+            }
+            PanelTab::Debug => {
+                self.panel.debug_frame_selected = if end {
+                    self.debug.frames.len().saturating_sub(1)
+                } else {
+                    0
+                };
             }
             PanelTab::DebugConsole => {
                 self.panel.debug_selected = if end {
@@ -428,6 +449,16 @@ impl App {
                 }
             }
             PanelTab::Terminal => {}
+            PanelTab::Debug => {
+                if let Some(frame) = self.debug.frames.get(self.panel.debug_frame_selected)
+                    && let Some(path) = frame.path.clone()
+                {
+                    let position =
+                        Position::new(frame.line.saturating_sub(1), frame.column.saturating_sub(1));
+                    self.focus = Focus::Editor;
+                    self.reveal(path, position);
+                }
+            }
             PanelTab::DebugConsole => {}
         }
     }
@@ -461,6 +492,9 @@ impl App {
                 // Ctrl+L is the shell's own clear-screen command.
                 self.terminals.write_active(b"\x0c");
                 self.set_status("Sent clear to the terminal");
+            }
+            PanelTab::Debug => {
+                self.set_status("Debug data follows the live session");
             }
             PanelTab::DebugConsole => {
                 self.panel.debug.clear();

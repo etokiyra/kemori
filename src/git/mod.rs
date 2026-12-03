@@ -10,8 +10,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+mod amend;
 mod blame;
+mod conflict;
+mod stash;
+pub use amend::amend;
 pub use blame::{GitBlameLine, blame};
+pub use conflict::{ConflictSide, conflicts, resolve_conflict};
+pub use stash::{GitStash, stash_apply, stash_drop, stash_list, stash_pop, stash_push};
 
 /// The status of a single file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

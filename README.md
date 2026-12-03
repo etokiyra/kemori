@@ -117,8 +117,10 @@ keep you productive **offline**.
   receive create/change/delete events.
 - **Request cancellation** — superseded and timed-out server requests send
   `$/cancelRequest` instead of leaving the server working.
-- **Workspace folders and progress** — the project root is advertised as a
-  workspace folder, and server progress reports appear in the statusline.
+- **Workspace folders and progress** — every open workspace folder is
+  advertised to the language server, and folders added later are announced
+  with `workspace/didChangeWorkspaceFolders`; progress reports appear in the
+  statusline.
 - **Symbols** — `Ctrl+Shift+O` for the file, `Ctrl+T` for the whole workspace
   (from the language server when attached, with Kemori's built-in scan as the
   instant, offline fallback).
@@ -319,8 +321,11 @@ The editor is the heart of Kemori, and it is built for real projects.
   selected file and `d` opens its diff, a colour-coded **diff panel** (also
   **Diff File** in the palette), a **Commit Changes…** flow, a **Switch
   Branch…** picker with branch creation and `d` deletion, a **Git History…**
-  picker with read-only commit details and patches, and a read-only **Show
-  Blame** view.
+  picker with read-only commit details and patches, a read-only **Show Blame**
+  view, **Stash Changes…** / **Stashes…** with pop, apply and drop, and
+  **Amend Last Commit…** for rewriting the tip commit message, per-hunk
+  staging/unstaging from the diff overlay (`s` / `u`), and a **Resolve
+  Conflicts…** picker for keeping current, incoming or both sides.
 - A **split editor** (`Alt+V`): view two files side by side, with `Alt+O`
   moving focus between the panes. The focused pane owns the cursor and the
   active tab.
@@ -345,9 +350,30 @@ The editor is the heart of Kemori, and it is built for real projects.
 - **Non-UTF-8 files open read-only** as lossy text instead of being refused.
   **Convert to UTF-8** makes the file writable without ever writing replacement
   bytes back over the original.
-- **Several projects at once.** Opening another project keeps the previous one
-  available; **Switch Workspace…** swaps between them and restores each
-  project's open tabs.
+- **Launch configuration and docked debug panels.** **Debug: Launch
+  Configuration…** edits the program, arguments, working directory and
+  environment per project. A **Debug** panel tab keeps live stack frames and
+  variables docked beside the Debug Console.
+- **Autosave and crash recovery.** Dirty buffers are journaled every two
+  seconds under Kemori's state directory; after a crash or forced quit,
+  **Recover Unsaved Changes…** or the welcome action restores them as unsaved
+  buffers. Optional **Autosave** in Settings writes after 1.2 s idle and never
+  changes the explicit `Ctrl+S` contract.
+- **Persistent document outline.** A symbol panel beside the file tree follows
+  the cursor and refreshes with the active buffer; **Outline: Toggle** hides or
+  shows it. It appears when the terminal is wide enough and its visibility is
+  restored with the project session.
+- **Jump history and breadcrumbs.** `Alt+←` / `Alt+→` walk back and forward
+  through definition jumps, search results and panel navigation, restoring the
+  file, cursor, selection and scroll position. A breadcrumb row above the editor
+  shows the workspace-relative path and enclosing symbol.
+- **Several projects and multiple workspace folders.** Opening another project
+  keeps the previous one available; **Switch Workspace…** swaps between them
+  and restores each project's open tabs. **Add Folder to Workspace…** opens an
+  extra folder beside the primary project: the file tree, quick open, project
+  search and replace, problems scan, workspace symbols and LSP
+  `workspaceFolders` all span every root, and the roots persist with the
+  project session. **Remove Folder from Workspace…** drops an extra folder.
 - **Partial mouse support.** The wheel scrolls, a left click places the cursor
   and a drag selects text; everything else stays keyboard-first.
 - **Line ending and whitespace tools.** The palette can convert a file to **LF**
@@ -390,16 +416,19 @@ The editor is the heart of Kemori, and it is built for real projects.
   globs, results grouped by file, and a per-line replacement preview.
   `Alt+Enter` applies the replacement atomically, skips open files with unsaved
   edits, names every changed file, and reloads clean open buffers immediately.
-- Project-wide symbol search, session persistence (open files, cursors and
-  expanded folders come back next launch) and external-change detection.
+- Project-wide symbol search, session persistence (open files, cursors,
+  expanded folders, split panes and pane focus come back next launch),
+  **Reopen Closed Tab** (`Ctrl+Shift+X`, cursor restored), and external-change
+  detection.
 - **A bottom panel** (`Ctrl+J`) collects the development loop instead of
   interrupting it: **Problems** lists diagnostics across the open files plus a
   built-in scan of unopened project files and language-server pull diagnostics,
   grouped by file; **Output** keeps the last task's result; **Terminal** runs a
-  real shell; and **Debug Console** holds debugger state and adapter output. `Tab` cycles
-  the tabs, `Alt+↑`/`Alt+↓` resize, `Enter` opens the selected problem or
-  `file:line` reference, `r` refreshes or reruns, `x` cancels a task, `h` shows
-  task history, `c` clears, and `Esc` returns to the editor.
+  real shell; **Debug** keeps the live stack and variables docked; and **Debug
+  Console** holds adapter output. `Tab` cycles the tabs, `Alt+↑`/`Alt+↓` resize,
+  `Enter` opens the selected problem, frame or `file:line` reference, `r`
+  refreshes or reruns, `x` cancels a task, `h` shows task history, `c` clears,
+  and `Esc` returns to the editor.
 - **An integrated terminal** (`Ctrl+Shift+T`) runs your `$SHELL` under a real
   Unix PTY in the project root. It keeps several sessions (`Alt+1…9`), follows
   live output, scrolls back (`Shift+PageUp`/`Down`), copies and pastes
@@ -412,14 +441,15 @@ The editor is the heart of Kemori, and it is built for real projects.
   outside the repository, and can be revoked from the palette.
 - **A real debugger.** **Start Debugging** speaks the Debug Adapter Protocol,
   sends the breakpoints of every open file and follows the stopped program:
-  stack frames, scopes, variables and watch values land in **Debug Console**,
-  **Debug: Variables…** opens an expandable tree (nested objects load on
+  stack frames, scopes, variables and watch values land in the docked **Debug**
+  tab; **Debug: Variables…** opens an expandable tree (nested objects load on
   demand), `F5` continues, `F10`/`F11`/`Shift+F11` step over/into/out,
   `Shift+F5` stops, and the palette jumps to a stack frame and adds watches.
   Breakpoints can carry a condition or become logpoints (a diamond in the
   gutter). Python uses a provisioned `debugpy`; Go uses a provisioned `dlv` over
   its TCP DAP socket; JS/TS use the provisioned `js-debug` bundle with managed
-  Node.js; C# uses provisioned `netcoredbg` and the built project assembly;
+  Node.js and relay js-debug's child DAP session; C# uses provisioned
+  `netcoredbg` and the built project assembly;
   Dart uses the managed SDK's debug adapter; Java uses the pinned java-debug
   extension hosted by the running JDT LS; Ruby uses the provisioned `debug` gem's
   `rdbg` over TCP; PHP uses the provisioned Xdebug DAP bridge; SwiftPM builds
@@ -455,11 +485,12 @@ Kemori has a personality, but the code always comes first.
   Helix — not Helix's default theme. Blue keywords, bright-blue types, green
   strings, magenta numbers, grey italic comments.
 - **Four bundled themes, one Settings screen.** Mellow is joined by
-  **Midnight** (high-contrast dark), **Daylight** (light) and **Ansi**, the
+  **Midnight** (high-contrast dark), **Daylight** (light, with WCAG AA
+  contrast for text and syntax roles) and **Ansi**, the
   16-colour fallback, selectable at runtime. A small **Settings** screen
   (palette → **Settings**) also remembers line numbers, animations, soft wrap,
-  indentation width, spaces vs tabs, inline diagnostics and automatic
-  completion. Everything applies immediately, nothing needs a config file, and
+  indentation width, spaces vs tabs, inline diagnostics, automatic completion
+  and autosave. Everything applies immediately, nothing needs a config file, and
   a fresh install is fully usable untouched.
 - **Honest about the terminal.** Kemori detects colour support once at startup:
   a 16-colour terminal gets the **Ansi** theme unless you chose one, and
@@ -499,6 +530,18 @@ of those is on your `PATH`, it falls back to `~/.local/bin` and prints the
 single line to add. Read it before running it:
 [`scripts/install.sh`](scripts/install.sh). Set `KEMORI_VERSION` to pin a
 version or `KEMORI_INSTALL_DIR` to choose another destination.
+
+After a script install, update in place with:
+
+```bash
+kemori --self-update
+```
+
+It checks the latest GitHub release, downloads the matching archive, verifies
+it against the published `SHA256SUMS`, and atomically replaces the running
+binary. It never elevates privileges; package-managed installs (`pacman`,
+`cargo install`, `.deb`/`.rpm`) should be updated through their package manager
+instead and will refuse a replacement they cannot write.
 
 ### crates.io
 
@@ -645,6 +688,10 @@ During development:
 ```bash
 cargo run -- .                 # open the current directory
 cargo run -- src/main.rs       # open a file inside its detected project
+sh scripts/perf.sh             # release-mode performance budgets
+sh scripts/fuzz.sh             # deep deterministic provider/regex fuzz
+sh scripts/live-debug.sh       # live debug-adapter matrix (skips missing tools)
+sh scripts/bench-highlighters.sh  # highlighter throughput benchmark
 ```
 
 ### Platforms
@@ -723,16 +770,30 @@ package rather than downloading a toolchain that cannot run.
 ## ❯ Usage
 
 ```bash
-kemori              # start Kemori in the current directory
-kemori .            # same, explicitly
-kemori src/main.rs  # start beside the file's project
+kemori                       # start Kemori in the current directory
+kemori .                     # same, explicitly
+kemori src/main.rs           # start beside the file's project
+kemori src/main.rs:42        # open directly at line 42
+kemori src/main.rs:42:5      # ...and column 5
+kemori --diff src/main.rs    # show its working-tree diff
+kemori --diff                # choose from the changed files
+kemori --wait src/main.rs    # open now and stay attached until quit
+kemori --no-lsp .            # keep built-in intelligence, skip language servers
+kemori --self-update         # install the latest checksummed release
+kemori --help                # flags and examples
+kemori --version             # the running version
 ```
 
 Kemori finds the nearest project root by walking up from the target through its
 project markers (`Cargo.toml`, `go.mod`, `pyproject.toml`, `pom.xml`,
 `Package.swift`, `mix.exs`, `flake.nix`, …) or a `.git` directory, establishes
-the language context, and opens its welcome screen. A path you pass is offered
-there as an **Open <path>** action rather than being opened for you.
+the language context, and opens its welcome screen. A plain path is offered
+there as an **Open <path>** action rather than being opened for you; a
+`PATH:LINE[:COL]` target, **--wait** or **--diff** opens the requested surface
+immediately. Kemori is a terminal UI and therefore always waits for you to quit;
+`--wait` makes that contract explicit for editor integrations. `--no-lsp`
+disables language-server startup for the session while leaving detection,
+highlighting, completion and built-in diagnostics available.
 
 ### Running with sudo
 
@@ -796,7 +857,8 @@ automatically, and nothing you passed on the command line is thrown away.
   reduced-motion experience.
 - **Resume** restores the workspace's saved session; **recent projects and
   files** reappear here once you have opened a few.
-- Any path given on the command line shows up as an **Open <path>** row.
+- A plain path given on the command line shows up as an **Open <path>** row;
+  `PATH:LINE`, `--wait` and `--diff` open their surface immediately.
 - **Keyboard shortcuts** (`F1`) opens the cheatsheet, and `Ctrl+Shift+P` opens
   the command palette.
 
@@ -862,8 +924,11 @@ Kemori reports what happened rather than deleting anything.
 | File | `Ctrl+O` | Open File… |
 | File | `Ctrl+P` | Quick Open… |
 | File | `Ctrl+W` | Close Tab |
+| File | `Ctrl+Shift+X` | Reopen Closed Tab |
 | File | `Ctrl+N` | New File… |
 | File | `Ctrl+Q` | Quit |
+| Navigation | `Alt+←` | Go Back |
+| Navigation | `Alt+→` | Go Forward |
 | Edit | `Ctrl+Z` | Undo |
 | Edit | `Ctrl+Shift+Z` | Redo |
 | Edit | `Ctrl+A` | Select All |
@@ -951,6 +1016,8 @@ Kemori reports what happened rather than deleting anything.
 | Context | `Alt+S` | find/replace: search the whole file again |
 | Context | `Space` | changed files: stage or unstage |
 | Context | `d` | changed files: show the diff |
+| Context | `s / u` | diff: stage / unstage hunk |
+| Context | `o / t / b` | conflicts: keep current / incoming / both |
 | Context | `/` | file tree: filter project files |
 | Context | `.` | file tree: toggle hidden files |
 | Context | `Tab / Shift+Tab` | panel: cycle tabs; project search: next / previous field |

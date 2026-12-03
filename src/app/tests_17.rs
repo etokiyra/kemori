@@ -267,3 +267,245 @@ fn git_blame_command_opens_annotated_view() {
 
     fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn stash_prompt_saves_and_stash_picker_pops_changes() {
+    if std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let dir = temp_project("git-stash");
+    let file = dir.join("src/main.rs");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .args(args)
+            .output()
+            .unwrap();
+    };
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "kemori@example.com"]);
+    git(&["config", "user.name", "Kemori Test"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "initial"]);
+    let committed = fs::read_to_string(&file).unwrap();
+    let changed = format!("{committed}// stashed change\n");
+    fs::write(&file, &changed).unwrap();
+
+    let mut app = app_with_file(&file);
+    app.request_git_refresh();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !app.workspace.git.available && Instant::now() < deadline {
+        app.pump_background(Duration::from_millis(20));
+    }
+
+    app.execute_command(ids::GIT_STASH);
+    app.submit_prompt(PromptKind::StashMessage, "work in progress".to_string());
+    while app.pending_git_op.is_some() && Instant::now() < deadline {
+        app.pump_background(Duration::from_millis(20));
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), committed);
+    assert_eq!(crate::git::stash_list(&dir).unwrap().len(), 1);
+
+    app.execute_command(ids::GIT_STASHES);
+    while Instant::now() < deadline
+        && !matches!(&app.overlay, Overlay::Picker(picker) if picker.title == "Stashes")
+    {
+        app.pump_background(Duration::from_millis(20));
+    }
+    let Overlay::Picker(picker) = &app.overlay else {
+        panic!("stash picker did not open");
+    };
+    assert_eq!(picker.title, "Stashes");
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.pending_git_op.is_some() && Instant::now() < deadline {
+        app.pump_background(Duration::from_millis(20));
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), changed);
+    assert!(crate::git::stash_list(&dir).unwrap().is_empty());
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn amend_prompt_rewrites_the_tip_commit() {
+    if std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let dir = temp_project("git-amend");
+    let file = dir.join("src/main.rs");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .args(args)
+            .output()
+            .unwrap();
+    };
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "kemori@example.com"]);
+    git(&["config", "user.name", "Kemori Test"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "original subject"]);
+    fs::write(&file, "fn main() {\n    // amended\n}\n").unwrap();
+    git(&["add", "-A"]);
+
+    let mut app = app_with_file(&file);
+    app.request_git_refresh();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !app.workspace.git.available && Instant::now() < deadline {
+        app.pump_background(Duration::from_millis(20));
+    }
+    app.execute_command(ids::GIT_AMEND);
+    app.submit_prompt(PromptKind::AmendMessage, "amended subject".to_string());
+    while app.pending_git_op.is_some() && Instant::now() < deadline {
+        app.pump_background(Duration::from_millis(20));
+    }
+    let commits = crate::git::log(&dir, 1).unwrap();
+    assert_eq!(commits[0].subject, "amended subject");
+    assert!(crate::git::GitInfo::detect(&dir).files.is_empty());
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn diff_overlay_stages_and_unstages_a_hunk() {
+    if std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let dir = temp_project("hunk-stage-ui");
+    let file = dir.join("src/main.rs");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .args(args)
+            .output()
+            .unwrap();
+    };
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "kemori@example.com"]);
+    git(&["config", "user.name", "Kemori Test"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "initial"]);
+    fs::write(&file, "fn main() {\n    // changed\n}\n").unwrap();
+
+    let mut app = app_with_file(&file);
+    app.request_git_refresh();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !app.workspace.git.available && Instant::now() < deadline {
+        app.pump_background(Duration::from_millis(20));
+    }
+    app.execute_command(ids::DIFF);
+    while Instant::now() < deadline && !matches!(&app.overlay, Overlay::Diff(_)) {
+        app.pump_background(Duration::from_millis(20));
+    }
+    assert!(matches!(&app.overlay, Overlay::Diff(_)));
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE));
+    while Instant::now() < deadline
+        && !matches!(&app.overlay, Overlay::Diff(diff) if diff.staged)
+    {
+        app.pump_background(Duration::from_millis(20));
+    }
+    let staged = crate::git::diff(&dir, &file, true).unwrap();
+    assert!(staged.contains("// changed"));
+    assert!(
+        matches!(&app.overlay, Overlay::Diff(diff) if diff.staged),
+        "the staged diff should reopen"
+    );
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
+    while Instant::now() < deadline
+        && !matches!(&app.overlay, Overlay::Diff(diff) if !diff.staged)
+    {
+        app.pump_background(Duration::from_millis(20));
+    }
+    assert!(
+        crate::git::diff(&dir, &file, true)
+            .unwrap_or_default()
+            .is_empty()
+    );
+    assert!(crate::git::diff(&dir, &file, false)
+        .unwrap_or_default()
+        .contains("// changed"));
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn conflict_picker_resolves_with_the_current_side() {
+    if std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let dir = temp_project("git-conflict-ui");
+    let file = dir.join("src/main.rs");
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .args(args)
+            .output()
+            .unwrap();
+    };
+    fs::write(&file, "base\n").unwrap();
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "kemori@example.com"]);
+    git(&["config", "user.name", "Kemori Test"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "base"]);
+    let base = crate::git::GitInfo::detect(&dir).branch.unwrap();
+    git(&["checkout", "-qb", "side"]);
+    fs::write(&file, "incoming\n").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "incoming"]);
+    git(&["checkout", "-q", &base]);
+    fs::write(&file, "current\n").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "current"]);
+    git(&["merge", "side"]);
+
+    let mut app = app_with_file(&file);
+    app.request_git_refresh();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !app.workspace.git.available && Instant::now() < deadline {
+        app.pump_background(Duration::from_millis(20));
+    }
+    app.execute_command(ids::GIT_CONFLICTS);
+    while Instant::now() < deadline
+        && !matches!(&app.overlay, Overlay::Picker(picker) if picker.title == "Conflicts")
+    {
+        app.pump_background(Duration::from_millis(20));
+    }
+    let Overlay::Picker(picker) = &app.overlay else {
+        panic!("conflict picker did not open");
+    };
+    assert_eq!(picker.title, "Conflicts");
+    app.handle_key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE));
+    while Instant::now() < deadline
+        && (app.pending_git_op.is_some() || !crate::git::conflicts(&dir).unwrap_or_default().is_empty())
+    {
+        app.pump_background(Duration::from_millis(20));
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), "current\n");
+    assert!(crate::git::conflicts(&dir).unwrap().is_empty());
+
+    fs::remove_dir_all(&dir).ok();
+}

@@ -6,21 +6,26 @@
 pub mod overlay;
 pub mod panel;
 
+pub use jump::OutlineEntry;
 pub use settings::{SETTINGS_ROWS, SettingsRow, SettingsState};
 pub use status::{Status, Toast, ToastKind};
 pub use variable_tree::VariableTree;
 
 mod availability;
 mod background;
+mod cli_start;
 mod commands;
 mod completion;
 pub mod debug;
+mod debug_child;
+mod debug_config;
 mod debug_launch;
 mod diagnostics;
 mod editor;
 mod files;
 mod git;
 mod java_debug;
+mod jump;
 mod keys;
 mod language;
 mod lsp;
@@ -33,6 +38,7 @@ mod lsp_response;
 mod mouse;
 mod panes;
 pub mod project_search;
+mod recovery;
 mod run;
 mod search;
 mod session;
@@ -45,6 +51,8 @@ mod terminal_panel;
 mod trust;
 mod variable_tree;
 mod view;
+mod welcome;
+mod workspace_roots;
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -80,6 +88,7 @@ use crate::terminal;
 use crate::terminal::session::Terminals;
 use crate::trust::TrustStore;
 use crate::ui;
+pub use debug_config::LaunchConfigState;
 use overlay::{
     CompletionState, DiffState, DirPicker, Help, HoverState, NewProject, NewProjectStep, Overlay,
     Picker, PickerAction, PickerItem, Prompt, PromptKind, ReplacePreview, ReplacePreviewRow,
@@ -240,24 +249,7 @@ enum HierarchyGoal {
     Sub,
 }
 
-/// An action offered on the welcome screen.
-pub enum WelcomeAction {
-    OpenFile,
-    OpenProject,
-    NewProject,
-    Resume,
-    OpenTarget(PathBuf),
-    OpenRecentProject(PathBuf),
-    OpenRecentFile(PathBuf),
-    Help,
-}
-
-/// A row on the welcome screen.
-pub struct WelcomeItem {
-    pub label: String,
-    pub detail: String,
-    pub action: WelcomeAction,
-}
+pub use welcome::{WelcomeAction, WelcomeItem};
 
 /// The root application object.
 pub struct App {
@@ -320,6 +312,8 @@ pub struct App {
     /// Screen position of the editor cursor, updated during rendering.
     pub cursor_screen: Option<(u16, u16)>,
     pub tree_visible: bool,
+    /// Whether the document outline stays visible below the file tree.
+    pub outline_visible: bool,
     /// Whether diagnostic messages are shown at the end of their line.
     pub inline_diagnostics: bool,
     /// Whether long lines soft-wrap instead of scrolling horizontally.
@@ -332,6 +326,12 @@ pub struct App {
     pane_right: Option<usize>,
     /// Which pane receives editing.
     pub focus_pane: Pane,
+    /// Closed tabs that can be reopened, newest last.
+    closed_tabs: Vec<(PathBuf, Position)>,
+    /// Navigation history and breadcrumb symbol cache.
+    nav: jump::NavigationState,
+    /// Crash recovery and autosave state.
+    recovery: recovery::RecoveryState,
     pub focus: Focus,
     /// The bottom panel and its per-tab state.
     pub panel: panel::Panel,
@@ -341,6 +341,8 @@ pub struct App {
     pub terminal_shell: Option<String>,
     /// The debugger session and the stack/variables it reported.
     pub debug: debug::DebugState,
+    /// Per-project debug launch overrides.
+    pub launch_config: crate::debug::LaunchConfig,
     /// A pending jdtls `workspace/executeCommand` in the Java debug pipeline.
     pending_java_debug: Option<debug::JavaDebugPending>,
     /// Project roots the user has trusted for running code.
@@ -491,12 +493,29 @@ pub struct App {
     settings_dirty: bool,
     /// Whether the editor gutter shows line numbers.
     pub show_line_numbers: bool,
+    /// CLI `--no-lsp`: keep built-in intelligence but never start a server.
+    lsp_disabled: bool,
+    /// CLI `--diff` without a file: open the picker once git status lands.
+    pending_cli_changed_files: bool,
 }
 
 impl App {
     /// Run Kemori. `target` is the optional CLI path argument.
     pub fn start(target: Option<String>) -> io::Result<()> {
-        let target = target.map(PathBuf::from);
+        let target = target.map(|path| crate::cli::Target {
+            path: PathBuf::from(path),
+            line: None,
+            column: 1,
+        });
+        Self::start_cli(crate::cli::Cli {
+            target,
+            ..Default::default()
+        })
+    }
+
+    /// Run Kemori with fully parsed command-line options.
+    pub fn start_cli(cli: crate::cli::Cli) -> io::Result<()> {
+        let target = cli.target.as_ref().map(|target| target.path.clone());
         // Import the pre-rename state once, before settings and sessions load.
         crate::recent::migrate_legacy_state();
         // Colour support is a terminal capability, detected once: everything
@@ -514,6 +533,7 @@ impl App {
         // Trust is a user decision stored in Kemori's state directory; tests
         // build an app with an empty store instead of reading the real one.
         app.trust = TrustStore::load();
+        app.apply_cli(&cli);
         let mut terminal = terminal::init()?;
         let result = app.run(&mut terminal);
         terminal::restore();
@@ -538,6 +558,8 @@ impl App {
         let language = Arc::new(LanguageService::builtin());
         let background = Background::spawn(Arc::clone(&language));
         let workspace = Workspace::open(target)?;
+        let recovery_available = crate::recovery::Recovery::load(workspace.root())
+            .filter(|recovery| !recovery.is_empty());
         let mut app = App {
             workspace,
             workspaces: Vec::new(),
@@ -571,6 +593,7 @@ impl App {
             pending_completion_resolve: None,
             cursor_screen: None,
             tree_visible: true,
+            outline_visible: true,
             inline_diagnostics: true,
             wrap: settings.soft_wrap,
             show_line_numbers: settings.line_numbers,
@@ -578,11 +601,18 @@ impl App {
             pane_left: 0,
             pane_right: None,
             focus_pane: Pane::Primary,
+            closed_tabs: Vec::new(),
+            nav: jump::NavigationState::default(),
+            recovery: recovery::RecoveryState {
+                available: recovery_available,
+                ..Default::default()
+            },
             focus: Focus::Editor,
             panel: panel::Panel::default(),
             terminals: Terminals::default(),
             terminal_shell: None,
             debug: debug::DebugState::default(),
+            launch_config: crate::debug::LaunchConfig::default(),
             pending_java_debug: None,
             trust: TrustStore::default(),
             pending_trust: None,
@@ -656,6 +686,8 @@ impl App {
             project_setup: None,
             settings,
             settings_dirty: false,
+            lsp_disabled: false,
+            pending_cli_changed_files: false,
         };
 
         // The welcome screen is always the first view. A path from the command

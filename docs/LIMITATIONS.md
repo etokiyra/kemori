@@ -26,9 +26,11 @@ describes the current state.
   user runs **Convert to UTF-8**. This keeps the original bytes intact rather
   than writing replacement characters back. Binary and oversized files are still
   refused.
-- **`perf` is untested at the extremes.** There is no budget test for a 50 MB
-  file or for startup time; large-file behaviour is only known to be
-  rope-backed, not measured.
+- **Performance budgets cover four representative cases.** Startup, opening a
+  50 MiB file, scanning a 100k-file project and frame latency are measured in
+  `tests/performance.rs` and enforced by a dedicated CI job. They are guardrails,
+  not a profiler: other operations (large searches, deep git history, very large
+  LSP responses) are not individually budgeted.
 - **Signature help renders one documentation line per level.** Signature and
   parameter documentation are flattened to their first non-empty line; markdown
   is not rendered. Overload cycling uses unmodified PgUp/PgDn while the popup is
@@ -37,11 +39,17 @@ describes the current state.
   `textEdit`, `$1`, `${1:default}` and `$0` work, but variables, choices,
   transforms and `additionalTextEdits` are not implemented. Unsupported
   placeholders remain literal text.
-- **Workspace folders cover one root, and progress is statusline-only.** Kemori
-  advertises the active project root rather than a multi-root list; multi-root
-  workspaces remain Phase 4. Progress messages are not a navigable log and a
-  server that never sends `end` leaves its token in the statusline until the
-  session closes.
+- **Self-update only works where the executable is writable.** A
+  `/usr/bin/kemori` from the AUR, `.deb`, `.rpm` or `cargo install` is normally
+  owned by the system or package manager; `kemori --self-update` reports that
+  and leaves it untouched. Update those through the package manager. A
+  script-installed binary in a user-writable directory updates in place.
+- **Workspace folders cover every root, and progress is statusline-only.**
+  Kemori advertises the primary root plus every additional workspace folder and
+  updates running servers when that list changes. Git status remains scoped to
+  the primary root. Progress messages are not a navigable log and a server that
+  never sends `end` leaves its token in the statusline until the session
+  closes.
 - **Cancellation is per-feature and server-dependent.** Kemori cancels older
   requests of the same feature (except diagnostics and commands) and timed-out
   requests, but it cannot guarantee a server stops computing or ignores the
@@ -490,10 +498,10 @@ describes the current state.
   `bin/Debug/*/<name>.dll`; project subdirectories, launch profiles, MSBuild
   arguments and `dotnet run` are not inferred yet.
 - **JS/TS launch is one file, not a project configuration.** The JS/TS plan
-  launches the active file with a reserved local port and managed Node.js. It
-  does not infer a package's `main` entry, `npm start`, source-map directories,
-  `ts-node`, or a browser target, so a TypeScript file compiled elsewhere may
-  need a built JavaScript entry point and source maps.
+  launches the active file with a reserved local port and managed Node.js, and
+  relays js-debug's child DAP session so breakpoints, stack and scopes work. It
+  cannot infer a package's `main` entry, `npm start`, source-map directories,
+  `ts-node`, or a browser target yet.
 - **Format on save applies to the active single-file save.** It writes, formats,
   and writes again. **Save All** still writes every dirty file without
   formatting them, and a very slow formatter finishes asynchronously after the
@@ -504,17 +512,18 @@ describes the current state.
   There is no hover evaluation or multi-thread UI, and watch expressions evaluate
   only in the top frame; the Debug Console remains the place for adapter output
   and one-line inspection. Conditional breakpoints and logpoints are supported.
-- **Launch configuration is inferred, not user-written.** The active file is
-  the program for Python, and the conventional `target/debug/<package>` or
-  `a.out` binary for Rust/C/C++. A project that needs arguments, environment
-  variables, a remote target or a different binary cannot express that yet;
-  `KEMORI_DEBUG_ADAPTER` only changes the adapter, not the launch arguments.
+- **Launch configuration covers program, arguments, cwd and environment.** These
+  are edited per project and stored in the session; the active file and the
+  conventional binary remain the defaults. Attach targets, array-valued
+  language-specific launch shapes and a visual `launch.json` editor are still
+  missing.
 
 ## Git
 
-- **No merge tool and no hunk staging.** The changed-files list stages whole
-  files. The diff overlay can apply or revert the hunk under the cursor, but it
-  cannot stage or unstage a single hunk, and there is no merge-conflict view.
+- **No side-by-side 3-way merge editor.** The changed-files list stages whole
+  files; the diff overlay stages/unstages the hunk under the cursor and applies
+  or reverts it, and **Resolve Conflicts…** keeps the current, incoming or both
+  sides. What remains missing is a visual three-pane merge editor.
 - **The SSH command runner is experimental.** `KEMORI_REMOTE` routes only git
   status through `ssh`; the file tree, editor, language servers and tasks stay
   local. It is an internal seam, not remote development.

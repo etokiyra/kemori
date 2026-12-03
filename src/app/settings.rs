@@ -87,6 +87,7 @@ impl App {
             SettingsRow::AutoCompletion => {
                 self.settings.auto_completion = !self.settings.auto_completion
             }
+            SettingsRow::Autosave => self.settings.autosave = !self.settings.autosave,
             SettingsRow::FormatOnSave => {
                 self.settings.format_on_save = !self.settings.format_on_save
             }
@@ -116,13 +117,14 @@ pub enum SettingsRow {
     UseSpaces,
     InlineDiagnostics,
     AutoCompletion,
+    Autosave,
     FormatOnSave,
     Reset,
     Back,
 }
 
 /// The rows of the Settings screen, in display order.
-pub const SETTINGS_ROWS: [SettingsRow; 15] = [
+pub const SETTINGS_ROWS: [SettingsRow; 16] = [
     SettingsRow::Header("Appearance"),
     SettingsRow::Theme,
     SettingsRow::LineNumbers,
@@ -132,6 +134,7 @@ pub const SETTINGS_ROWS: [SettingsRow; 15] = [
     SettingsRow::IndentWidth,
     SettingsRow::UseSpaces,
     SettingsRow::InlineDiagnostics,
+    SettingsRow::Autosave,
     SettingsRow::FormatOnSave,
     SettingsRow::Header("Completion"),
     SettingsRow::AutoCompletion,
@@ -158,6 +161,7 @@ impl SettingsRow {
             SettingsRow::UseSpaces => "Use spaces",
             SettingsRow::InlineDiagnostics => "Inline diagnostics",
             SettingsRow::AutoCompletion => "Automatic completion",
+            SettingsRow::Autosave => "Autosave",
             SettingsRow::FormatOnSave => "Format on save",
             SettingsRow::Reset => "Reset to defaults",
             SettingsRow::Back => "Back",

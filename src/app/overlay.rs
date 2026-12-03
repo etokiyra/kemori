@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use super::debug_config::LaunchConfigState;
+
 use super::SettingsState;
 use super::project_search::ProjectSearchState;
 use crate::editor::Position;
@@ -52,6 +54,17 @@ pub enum PickerAction {
     SwitchBranch(String),
     /// Show a commit's details.
     ShowCommit(String),
+    /// Pop a stash by index.
+    StashPop(usize),
+    /// Apply a stash without removing it.
+    StashApply(usize),
+    /// Drop a stash without applying it.
+    StashDrop(usize),
+    /// Resolve a conflicted file by keeping one side.
+    ResolveConflict {
+        path: PathBuf,
+        side: crate::git::ConflictSide,
+    },
     /// Delete a local git branch.
     DeleteBranch(String),
     /// Show the unified diff for a path (staged or working tree).
@@ -67,6 +80,8 @@ pub enum PickerAction {
     SetLanguage(crate::language::id::LanguageId),
     /// Switch to an already-open workspace by index.
     SwitchWorkspace(usize),
+    /// Remove an additional folder from the workspace.
+    RemoveWorkspaceRoot(PathBuf),
     /// Answer the workspace-trust prompt.
     ResolveTrust(crate::app::trust::TrustDecision),
     /// Insert a built-in snippet at the cursor.
@@ -228,6 +243,9 @@ pub enum PromptKind {
     RenameFile,
     CommitMessage,
     NewBranch,
+    StashMessage,
+    AmendMessage,
+    AddWorkspaceRoot,
     CopyFile,
     DebugWatch,
     DebugAttach,
@@ -287,6 +305,8 @@ pub enum Overlay {
     ReplacePreview(ReplacePreview),
     /// The debugger's expandable scopes and variables.
     Variables,
+    /// Per-project debug launch overrides.
+    LaunchConfig(LaunchConfigState),
 }
 
 impl Overlay {
@@ -636,6 +656,7 @@ pub fn fuzzy_score(query: &str, text: &str) -> Option<i32> {
 /// in memory on each keystroke, so typing stays fast even in large projects.
 pub struct TreeFilter {
     pub root: PathBuf,
+    roots: Vec<PathBuf>,
     all: Vec<PathBuf>,
     pub query: String,
     pub matches: Vec<PathBuf>,
@@ -644,9 +665,21 @@ pub struct TreeFilter {
 
 impl TreeFilter {
     pub fn new(root: &Path) -> Self {
-        let all = crate::filesystem::collect_files(root, 8000);
+        Self::new_roots(&[root.to_path_buf()])
+    }
+
+    /// Collect a unified file list from every workspace folder.
+    pub fn new_roots(roots: &[PathBuf]) -> Self {
+        let mut all = Vec::new();
+        for root in roots {
+            if all.len() >= 8000 {
+                break;
+            }
+            all.extend(crate::filesystem::collect_files(root, 8000 - all.len()));
+        }
         let mut filter = TreeFilter {
-            root: root.to_path_buf(),
+            root: roots.first().cloned().unwrap_or_default(),
+            roots: roots.to_vec(),
             all,
             query: String::new(),
             matches: Vec::new(),
@@ -656,21 +689,30 @@ impl TreeFilter {
         filter
     }
 
+    /// A path relative to whichever workspace folder contains it.
+    pub fn relative(&self, path: &Path) -> PathBuf {
+        self.roots
+            .iter()
+            .filter(|root| path.starts_with(root))
+            .max_by_key(|root| root.components().count())
+            .and_then(|root| path.strip_prefix(root).ok().map(Path::to_path_buf))
+            .unwrap_or_else(|| path.to_path_buf())
+    }
+
     pub fn refilter(&mut self) {
         if self.query.is_empty() {
             self.matches = self.all.iter().take(500).cloned().collect();
         } else {
             let query = self.query.to_lowercase();
-            let root = self.root.clone();
             let mut scored: Vec<(i32, PathBuf)> = self
                 .all
                 .iter()
                 .filter_map(|path| {
                     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                    // Score the path relative to the project root: the absolute
-                    // prefix ("/home/you/project") would otherwise match almost
-                    // any query.
-                    let relative = path.strip_prefix(&root).unwrap_or(path);
+                    // Score the path relative to its workspace folder: the
+                    // absolute prefix ("/home/you/project") would otherwise
+                    // match almost any query.
+                    let relative = self.relative(path);
                     let full = relative.to_string_lossy();
                     let name_score = fuzzy_score(&query, name);
                     let path_score = fuzzy_score(&query, &full).map(|score| score + 200);

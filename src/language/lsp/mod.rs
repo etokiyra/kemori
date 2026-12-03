@@ -210,6 +210,8 @@ pub struct Server {
     init_id: Option<i64>,
     ready: bool,
     root: PathBuf,
+    /// Folders advertised to the server, primary first.
+    folders: Vec<PathBuf>,
     versions: HashMap<PathBuf, i64>,
     /// Last text sent to the server for each open document, so a change can be
     /// reported incrementally when the server supports it.
@@ -244,6 +246,18 @@ impl Server {
         program: &str,
         args: &[&str],
         root: &Path,
+        env: &[(String, String)],
+    ) -> io::Result<Self> {
+        Self::start_with_env_folders(language, program, args, root, &[root.to_path_buf()], env)
+    }
+
+    /// Spawn a server that treats every folder as one multi-root workspace.
+    pub fn start_with_env_folders(
+        language: LanguageId,
+        program: &str,
+        args: &[&str],
+        root: &Path,
+        folders: &[PathBuf],
         env: &[(String, String)],
     ) -> io::Result<Self> {
         let mut command = Command::new(program);
@@ -327,6 +341,7 @@ impl Server {
             init_id: None,
             ready: false,
             root: root.to_path_buf(),
+            folders: normalize_folders(root, folders),
             versions: HashMap::new(),
             documents: HashMap::new(),
             pending: HashMap::new(),
@@ -391,9 +406,7 @@ impl Server {
                     },
                     "window": { "workDoneProgress": true }
                 },
-                "workspaceFolders": [
-                    { "uri": path_to_uri(root), "name": "workspace" }
-                ]
+                "workspaceFolders": folder_values(&server.folders)
             }),
         )?;
         server.init_id = Some(id);
@@ -742,36 +755,6 @@ impl Server {
         };
         diagnostics_are_stale(Some(*version), self.versions.get(path).copied())
     }
-
-    fn request(&mut self, method: &str, params: Value) -> io::Result<i64> {
-        self.next_id += 1;
-        let id = self.next_id;
-        jsonrpc::write_message(
-            &mut self.stdin,
-            &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
-        )?;
-        Ok(id)
-    }
-
-    fn notify(&mut self, method: &str, params: Value) -> io::Result<()> {
-        jsonrpc::write_message(
-            &mut self.stdin,
-            &json!({ "jsonrpc": "2.0", "method": method, "params": params }),
-        )
-    }
-
-    fn respond(&mut self, id: &Value, result: Value) -> io::Result<()> {
-        jsonrpc::write_message(
-            &mut self.stdin,
-            &json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-        )
-    }
-
-    fn next_version(&mut self, path: &Path) -> i64 {
-        let version = self.versions.entry(path.to_path_buf()).or_insert(0);
-        *version += 1;
-        *version
-    }
 }
 
 impl Drop for Server {
@@ -782,8 +765,10 @@ impl Drop for Server {
 }
 
 /// Parse the `initialize` result into the encoding and capabilities Kemori uses.
+mod folders;
 mod requests_extra;
 mod wire;
+use folders::{folder_values, normalize_folders};
 pub use wire::lsp_language_id;
 use wire::{
     diagnostics_are_stale, expire_requests, language_id_for, parse_initialize,

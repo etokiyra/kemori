@@ -25,6 +25,8 @@ pub const CONTEXT_KEYS: &[(&str, &str)] = &[
     ("Alt+S", "find/replace: search the whole file again"),
     ("Space", "changed files: stage or unstage"),
     ("d", "changed files: show the diff"),
+    ("s / u", "diff: stage / unstage hunk"),
+    ("o / t / b", "conflicts: keep current / incoming / both"),
     ("/", "file tree: filter project files"),
     (".", "file tree: toggle hidden files"),
     (

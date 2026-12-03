@@ -74,6 +74,10 @@ pub struct JavaDebugPending {
 #[derive(Default)]
 pub struct DebugState {
     pub session: Option<DebugSession>,
+    /// The root DAP connection that asked for a child session (js-debug).
+    pub parent_session: Option<DebugSession>,
+    /// The child launch configuration, sent once its `initialize` is ready.
+    pub child_launch: Option<Value>,
     pub plan: Option<LaunchPlan>,
     pub status: DebugStatus,
     pub thread_id: Option<i64>,
@@ -119,7 +123,7 @@ impl App {
             self.start_java_debug(&path);
             return;
         }
-        let plan = match crate::debug::plan_for(language, &path, &root) {
+        let mut plan = match crate::debug::plan_for(language, &path, &root) {
             Ok(plan) => plan,
             Err(message) => {
                 self.set_error(message.clone());
@@ -127,6 +131,7 @@ impl App {
                 return;
             }
         };
+        plan.program = self.launch_config.program_path(&root, &plan.program);
         self.panel.debug.clear();
         self.start_debug_plan(plan, path);
     }
@@ -171,6 +176,8 @@ impl App {
                     return;
                 }
                 self.debug.session = Some(session);
+                self.debug.parent_session = None;
+                self.debug.child_launch = None;
                 self.debug.plan = Some(plan);
                 self.debug.status = DebugStatus::Starting;
                 self.debug.launched = false;
@@ -239,35 +246,15 @@ impl App {
         self.start_debug_plan(plan, path);
     }
 
-    /// Drain adapter messages. Returns whether anything changed.
-    pub(super) fn poll_debug(&mut self) -> bool {
-        let Some(session) = self.debug.session.as_mut() else {
-            return false;
-        };
-        let events = session.poll();
-        let timed_out = session.handshake_timed_out();
-        let stderr = session.last_stderr().to_string();
-        if events.is_empty() {
-            if timed_out {
-                self.debug_fail("the adapter did not answer initialize");
-                return true;
-            }
-            return false;
-        }
-        for event in events {
-            self.handle_debug_event(event);
-        }
-        if !stderr.is_empty() && self.debug.status == DebugStatus::Failed {
-            self.debug_console(format!("adapter stderr: {stderr}"));
-        }
-        true
-    }
-
-    fn handle_debug_event(&mut self, event: DebugEvent) {
+    pub(super) fn handle_debug_event(&mut self, event: DebugEvent) {
         match event {
             DebugEvent::Ready => {
                 self.debug_launch();
             }
+            DebugEvent::StartDebugging {
+                request_seq,
+                configuration,
+            } => self.start_child_debug(request_seq, configuration),
             DebugEvent::Initialized => self.debug_configure(),
             DebugEvent::Stopped {
                 reason,
@@ -276,6 +263,8 @@ impl App {
             } => {
                 self.debug.status = DebugStatus::Stopped;
                 self.debug.thread_id = thread_id;
+                self.panel.debug_frame_selected = 0;
+                self.open_panel(crate::app::panel::PanelTab::Debug);
                 self.debug.frames.clear();
                 self.debug.variables.clear();
                 self.debug.variable_tree.clear();
@@ -317,6 +306,8 @@ impl App {
             }
             DebugEvent::Terminated => {
                 self.debug.session = None;
+                self.debug.parent_session = None;
+                self.debug.child_launch = None;
                 self.debug.thread_id = None;
                 self.debug.frames.clear();
                 self.debug.variables.clear();
@@ -526,6 +517,8 @@ impl App {
     pub(super) fn debug_fail(&mut self, message: &str) {
         self.debug.status = DebugStatus::Failed;
         self.debug.session = None;
+        self.debug.parent_session = None;
+        self.debug.child_launch = None;
         self.debug.variable_tree.clear();
         self.debug.pending_variable_children.clear();
         self.debug.pending_variable_scopes.clear();
@@ -599,6 +592,10 @@ impl App {
         if let Some(mut session) = self.debug.session.take() {
             session.disconnect();
         }
+        if let Some(mut parent) = self.debug.parent_session.take() {
+            parent.disconnect();
+        }
+        self.debug.child_launch = None;
         self.debug.status = DebugStatus::Inactive;
         self.debug.thread_id = None;
         self.debug.frames.clear();

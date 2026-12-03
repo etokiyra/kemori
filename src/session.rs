@@ -30,12 +30,31 @@ pub struct Session {
     pub active: usize,
     /// Cursor `(row, col)` per file, in the same order as `files`.
     pub cursors: Vec<(usize, usize)>,
+    /// Every workspace folder, primary first.
+    pub roots: Vec<PathBuf>,
     /// Expanded directory paths.
     pub expanded: Vec<PathBuf>,
     /// Whether dotfiles and ignored directories are shown.
     pub show_hidden: bool,
+    /// Whether the persistent document outline is shown.
+    pub outline_visible: bool,
     /// Undo histories for clean files.
     pub histories: Vec<PersistedHistory>,
+    /// Whether the editor was split.
+    pub split: bool,
+    /// Document index in the left pane.
+    pub pane_left: usize,
+    /// Document index in the right pane, when split.
+    pub pane_right: Option<usize>,
+    /// Whether the right pane had keyboard focus.
+    pub focus_secondary: bool,
+    /// Closed tabs, newest last, with their last cursor positions.
+    pub closed_tabs: Vec<(PathBuf, (usize, usize))>,
+    /// Debug launch overrides for this project.
+    pub launch_program: String,
+    pub launch_arguments: String,
+    pub launch_cwd: String,
+    pub launch_environment: String,
 }
 
 impl Session {
@@ -49,13 +68,27 @@ impl Session {
             "files": self.files.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
             "active": self.active,
             "cursors": self.cursors.iter().map(|(row, col)| json!([row, col])).collect::<Vec<_>>(),
+            "roots": self.roots.iter().map(|root| json!(root.to_string_lossy())).collect::<Vec<_>>(),
             "expanded": self.expanded.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
             "show_hidden": self.show_hidden,
+            "outline_visible": self.outline_visible,
             "histories": self.histories.iter().map(|entry| json!({
                 "path": entry.path.to_string_lossy(),
                 "fingerprint": entry.fingerprint,
                 "history": entry.history,
             })).collect::<Vec<_>>(),
+            "split": self.split,
+            "pane_left": self.pane_left,
+            "pane_right": self.pane_right,
+            "focus_secondary": self.focus_secondary,
+            "closed_tabs": self.closed_tabs.iter().map(|(path, cursor)| json!({
+                "path": path.to_string_lossy(),
+                "cursor": [cursor.0, cursor.1],
+            })).collect::<Vec<_>>(),
+            "launch_program": self.launch_program,
+            "launch_arguments": self.launch_arguments,
+            "launch_cwd": self.launch_cwd,
+            "launch_environment": self.launch_environment,
         });
         let text = serde_json::to_string_pretty(&value).map_err(std::io::Error::other)?;
         crate::filesystem::write_atomic(path, &text)
@@ -100,16 +133,66 @@ impl Session {
                     .collect()
             })
             .unwrap_or_default();
+        let closed_tabs = value
+            .get("closed_tabs")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| {
+                        let path = item.get("path")?.as_str()?;
+                        let cursor = item.get("cursor").and_then(cursor_pair)?;
+                        Some((PathBuf::from(path), cursor))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Session {
             files,
             active,
             cursors,
+            roots: string_list(value.get("roots")),
             expanded: string_list(value.get("expanded")),
             show_hidden: value
                 .get("show_hidden")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            outline_visible: value
+                .get("outline_visible")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
             histories,
+            split: value.get("split").and_then(Value::as_bool).unwrap_or(false),
+            pane_left: value.get("pane_left").and_then(Value::as_u64).unwrap_or(0) as usize,
+            pane_right: value
+                .get("pane_right")
+                .and_then(Value::as_u64)
+                .map(|index| index as usize),
+            focus_secondary: value
+                .get("focus_secondary")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            closed_tabs,
+            launch_program: value
+                .get("launch_program")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            launch_arguments: value
+                .get("launch_arguments")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            launch_cwd: value
+                .get("launch_cwd")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            launch_environment: value
+                .get("launch_environment")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
         }
     }
 }
@@ -183,13 +266,24 @@ mod tests {
             files: vec![PathBuf::from("/tmp/a.rs"), PathBuf::from("/tmp/b.rs")],
             active: 1,
             cursors: vec![(3, 4), (0, 0)],
+            roots: vec![PathBuf::from("/tmp/a"), PathBuf::from("/tmp/b")],
             expanded: vec![PathBuf::from("/tmp/src")],
             show_hidden: true,
+            outline_visible: true,
             histories: vec![PersistedHistory {
                 path: PathBuf::from("/tmp/a.rs"),
                 fingerprint: fingerprint("fn main() {}\n"),
                 history: json!({ "undo": [], "redo": [], "next_id": 1 }),
             }],
+            split: true,
+            pane_left: 0,
+            pane_right: Some(1),
+            focus_secondary: true,
+            closed_tabs: vec![(PathBuf::from("/tmp/closed.rs"), (2, 3))],
+            launch_program: "bin/app".to_string(),
+            launch_arguments: "--flag".to_string(),
+            launch_cwd: "sub".to_string(),
+            launch_environment: "A=1".to_string(),
         };
         session.save_to(&path).unwrap();
         assert_eq!(Session::load_from(&path), Some(session));
@@ -224,5 +318,16 @@ mod tests {
         };
         assert_ne!(a, b);
         assert_eq!(Some(&a), session_path(Path::new("/tmp/project-a")).as_ref());
+    }
+}
+
+#[cfg(test)]
+mod outline_tests {
+    use super::*;
+
+    #[test]
+    fn old_sessions_show_the_outline_by_default() {
+        let value = serde_json::json!({ "files": ["/tmp/a.rs"] });
+        assert!(Session::from_value(&value).outline_visible);
     }
 }

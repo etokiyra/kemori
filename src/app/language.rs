@@ -452,7 +452,7 @@ impl App {
         let revision = self.workspace_symbols_seq;
         self.pending_workspace_symbols = Some(revision);
         self.background
-            .workspace_symbols(self.workspace.root().to_path_buf(), revision);
+            .workspace_symbols(self.workspace.roots(), revision);
         self.set_status("Searching symbols…");
     }
 

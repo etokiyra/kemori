@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use crate::git::{GitBlameLine, GitCommit, GitInfo};
+use crate::git::{ConflictSide, GitBlameLine, GitCommit, GitInfo, GitStash};
 use crate::language::LanguageService;
 use crate::language::WorkspaceSymbol;
 use crate::language::detection::Confidence;
@@ -45,18 +45,18 @@ enum Request {
         revision: u64,
     },
     /// Scan a project for named definitions.
-    WorkspaceSymbols { root: PathBuf, revision: u64 },
+    WorkspaceSymbols { roots: Vec<PathBuf>, revision: u64 },
     /// Detect the languages present in a project, for project setup.
-    ProjectLanguages { root: PathBuf },
+    ProjectLanguages { roots: Vec<PathBuf> },
     /// Run the built-in workspace diagnostics, skipping the open files.
     ProjectDiagnostics {
-        root: PathBuf,
+        roots: Vec<PathBuf>,
         skip: Vec<PathBuf>,
         revision: u64,
     },
     /// Search a project for a text query.
     SearchProject {
-        root: PathBuf,
+        roots: Vec<PathBuf>,
         query: String,
         options: SearchOptions,
         /// A replacement used only to build the per-line preview.
@@ -65,7 +65,7 @@ enum Request {
     },
     /// Replace a query across a project.
     ReplaceProject {
-        root: PathBuf,
+        roots: Vec<PathBuf>,
         query: String,
         options: SearchOptions,
         replacement: String,
@@ -99,6 +99,26 @@ enum Request {
     GitShowCommit { root: PathBuf, hash: String },
     /// Annotate one working-tree file with blame.
     GitBlame { root: PathBuf, path: PathBuf },
+    /// List saved stashes.
+    GitStashes { root: PathBuf },
+    /// Save working-tree changes to a stash.
+    GitStashPush { root: PathBuf, message: String },
+    /// Pop a stash.
+    GitStashPop { root: PathBuf, index: usize },
+    /// Apply a stash without removing it.
+    GitStashApply { root: PathBuf, index: usize },
+    /// Drop a stash without applying it.
+    GitStashDrop { root: PathBuf, index: usize },
+    /// Amend the tip commit's message, including already-staged changes.
+    GitAmend { root: PathBuf, message: String },
+    /// List files with unresolved merge conflicts.
+    GitConflicts { root: PathBuf },
+    /// Resolve one conflicted file by keeping a side.
+    GitResolveConflict {
+        root: PathBuf,
+        path: PathBuf,
+        side: ConflictSide,
+    },
     /// Switch to an existing branch.
     GitBranchCheckout { root: PathBuf, branch: String },
     /// Create and switch to a new branch.
@@ -112,6 +132,8 @@ enum Request {
         staged: bool,
         patch: String,
         reverse: bool,
+        /// Which diff side to reopen; `None` prefers the working tree.
+        reopen: Option<bool>,
     },
     /// Push the current branch.
     GitPush { root: PathBuf },
@@ -220,12 +242,30 @@ pub enum Event {
         path: PathBuf,
         result: Result<Vec<GitBlameLine>, String>,
     },
+    /// Saved stashes for the stash picker.
+    GitStashes {
+        root: PathBuf,
+        result: Result<Vec<GitStash>, String>,
+    },
+    /// Files with unresolved merge conflicts.
+    GitConflicts {
+        root: PathBuf,
+        result: Result<Vec<PathBuf>, String>,
+    },
+    /// The result of resolving one conflicted file.
+    GitConflictResolved {
+        root: PathBuf,
+        path: PathBuf,
+        side: ConflictSide,
+        result: Result<String, String>,
+    },
     /// The result of applying or reverting one hunk.
     GitPatchApplied {
         root: PathBuf,
         path: PathBuf,
         staged: bool,
         reverse: bool,
+        reopen: Option<bool>,
         result: Result<(), String>,
     },
     /// A push, pull, fetch or GitHub action, with a label for the status line.
@@ -359,21 +399,21 @@ impl Background {
     }
 
     /// Ask for a project-wide symbol scan.
-    pub fn workspace_symbols(&self, root: PathBuf, revision: u64) {
+    pub fn workspace_symbols(&self, roots: Vec<PathBuf>, revision: u64) {
         let _ = self
             .requests
-            .send(Request::WorkspaceSymbols { root, revision });
+            .send(Request::WorkspaceSymbols { roots, revision });
     }
 
     /// Ask for the languages present in a project, for project setup.
-    pub fn detect_project_languages(&self, root: PathBuf) {
-        let _ = self.requests.send(Request::ProjectLanguages { root });
+    pub fn detect_project_languages(&self, roots: Vec<PathBuf>) {
+        let _ = self.requests.send(Request::ProjectLanguages { roots });
     }
 
     /// Ask for the built-in diagnostics of every unopened project file.
-    pub fn project_diagnostics(&self, root: PathBuf, skip: Vec<PathBuf>, revision: u64) {
+    pub fn project_diagnostics(&self, roots: Vec<PathBuf>, skip: Vec<PathBuf>, revision: u64) {
         let _ = self.requests.send(Request::ProjectDiagnostics {
-            root,
+            roots,
             skip,
             revision,
         });
@@ -382,14 +422,14 @@ impl Background {
     /// Ask for a project-wide text search.
     pub fn search_project(
         &self,
-        root: PathBuf,
+        roots: Vec<PathBuf>,
         query: String,
         options: SearchOptions,
         replacement: Option<String>,
         revision: u64,
     ) {
         let _ = self.requests.send(Request::SearchProject {
-            root,
+            roots,
             query,
             options,
             replacement,
@@ -400,7 +440,7 @@ impl Background {
     /// Ask for a project-wide replacement.
     pub fn replace_project(
         &self,
-        root: PathBuf,
+        roots: Vec<PathBuf>,
         query: String,
         options: SearchOptions,
         replacement: String,
@@ -408,7 +448,7 @@ impl Background {
         skip: Vec<PathBuf>,
     ) {
         let _ = self.requests.send(Request::ReplaceProject {
-            root,
+            roots,
             query,
             options,
             replacement,
@@ -467,6 +507,48 @@ impl Background {
         let _ = self.requests.send(Request::GitBlame { root, path });
     }
 
+    /// Ask for the saved stash list.
+    pub fn git_stashes(&self, root: PathBuf) {
+        let _ = self.requests.send(Request::GitStashes { root });
+    }
+
+    /// Ask to save working-tree changes to a stash.
+    pub fn git_stash_push(&self, root: PathBuf, message: String) {
+        let _ = self.requests.send(Request::GitStashPush { root, message });
+    }
+
+    /// Ask to pop a stash.
+    pub fn git_stash_pop(&self, root: PathBuf, index: usize) {
+        let _ = self.requests.send(Request::GitStashPop { root, index });
+    }
+
+    /// Ask to apply a stash without removing it.
+    pub fn git_stash_apply(&self, root: PathBuf, index: usize) {
+        let _ = self.requests.send(Request::GitStashApply { root, index });
+    }
+
+    /// Ask to drop a stash.
+    pub fn git_stash_drop(&self, root: PathBuf, index: usize) {
+        let _ = self.requests.send(Request::GitStashDrop { root, index });
+    }
+
+    /// Ask to amend the tip commit's message.
+    pub fn git_amend(&self, root: PathBuf, message: String) {
+        let _ = self.requests.send(Request::GitAmend { root, message });
+    }
+
+    /// Ask for files with unresolved merge conflicts.
+    pub fn git_conflicts(&self, root: PathBuf) {
+        let _ = self.requests.send(Request::GitConflicts { root });
+    }
+
+    /// Ask to resolve one conflicted file.
+    pub fn git_resolve_conflict(&self, root: PathBuf, path: PathBuf, side: ConflictSide) {
+        let _ = self
+            .requests
+            .send(Request::GitResolveConflict { root, path, side });
+    }
+
     /// Ask to switch to an existing branch.
     pub fn git_checkout(&self, root: PathBuf, branch: String) {
         let _ = self
@@ -494,6 +576,7 @@ impl Background {
         staged: bool,
         patch: String,
         reverse: bool,
+        reopen: Option<bool>,
     ) {
         let _ = self.requests.send(Request::GitApplyPatch {
             root,
@@ -501,6 +584,7 @@ impl Background {
             staged,
             patch,
             reverse,
+            reopen,
         });
     }
 

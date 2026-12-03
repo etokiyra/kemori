@@ -179,6 +179,10 @@ impl App {
                         }
                     }
                 }
+                if self.pending_cli_changed_files {
+                    self.pending_cli_changed_files = false;
+                    self.open_changed_files();
+                }
                 if self.pending_stage_refresh {
                     self.pending_stage_refresh = false;
                     if matches!(&self.overlay, Overlay::Picker(picker) if picker.title == "Changed Files")
@@ -264,11 +268,64 @@ impl App {
                 }
                 true
             }
+            BackgroundEvent::GitStashes { root, result } => {
+                if self.workspace.root() != root.as_path() {
+                    return false;
+                }
+                match result {
+                    Ok(stashes) => self.show_stash_picker(stashes),
+                    Err(message) => self.set_error(format!("Could not list stashes: {message}")),
+                }
+                true
+            }
+            BackgroundEvent::GitConflicts { root, result } => {
+                if self.workspace.root() != root.as_path() {
+                    return false;
+                }
+                match result {
+                    Ok(paths) => self.show_conflict_picker(paths),
+                    Err(message) => self.set_error(format!("Could not list conflicts: {message}")),
+                }
+                true
+            }
+            BackgroundEvent::GitConflictResolved {
+                root,
+                path,
+                side,
+                result,
+            } => {
+                if self.workspace.root() != root.as_path() {
+                    return false;
+                }
+                self.pending_git_op = None;
+                match result {
+                    Ok(message) => {
+                        self.workspace.tree.refresh();
+                        self.set_status(message.clone());
+                        self.push_toast(ToastKind::Success, message);
+                        if matches!(&self.overlay, Overlay::Picker(picker) if picker.title == "Conflicts")
+                        {
+                            self.open_conflict_picker();
+                        }
+                    }
+                    Err(message) => {
+                        let text = format!(
+                            "Could not keep {} version of {}: {message}",
+                            side.label(),
+                            path.display()
+                        );
+                        self.set_error(text.clone());
+                        self.push_toast(ToastKind::Error, text);
+                    }
+                }
+                true
+            }
             BackgroundEvent::GitPatchApplied {
                 root,
                 path,
-                staged,
+                staged: _,
                 reverse,
+                reopen,
                 result,
             } => {
                 if self.workspace.root() != root.as_path() {
@@ -276,15 +333,17 @@ impl App {
                 }
                 match result {
                     Ok(()) => {
-                        self.set_status(if reverse {
-                            "Hunk reverted"
-                        } else {
-                            "Hunk applied"
+                        self.set_status(match (reopen, reverse) {
+                            (None, false) => "Hunk staged",
+                            (None, true) => "Hunk unstaged",
+                            (_, true) => "Hunk reverted",
+                            (_, false) => "Hunk applied",
                         });
                         // Refresh so the diff and gutter reflect the new state.
                         self.request_git_refresh();
-                        // Reopen the diff for the same file.
-                        self.show_diff(path, Some(staged));
+                        // Reopen the requested side; staged/untracked changes
+                        // disappear from the working-tree diff and vice versa.
+                        self.show_diff(path, reopen);
                     }
                     Err(message) => self.set_error(format!("Could not apply hunk: {message}")),
                 }
@@ -294,7 +353,15 @@ impl App {
                 self.pending_git_op = None;
                 match result {
                     Ok(message) => {
-                        if matches!(label, "Switch branch" | "Create branch" | "Delete branch") {
+                        if matches!(
+                            label,
+                            "Switch branch"
+                                | "Create branch"
+                                | "Delete branch"
+                                | "Stash"
+                                | "Pop stash"
+                                | "Apply stash"
+                        ) {
                             self.workspace.tree.refresh();
                         }
                         self.set_status(message.clone());

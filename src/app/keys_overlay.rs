@@ -10,6 +10,10 @@ impl App {
             self.handle_settings_key(key);
             return;
         }
+        if matches!(self.overlay, Overlay::LaunchConfig(_)) {
+            self.handle_launch_config_key(key);
+            return;
+        }
         if matches!(self.overlay, Overlay::ProjectSearch(_)) {
             self.handle_project_search_key(key);
             return;
@@ -41,6 +45,7 @@ impl App {
         let outcome = match &mut self.overlay {
             Overlay::None => Outcome::Nothing,
             Overlay::Variables => Outcome::Nothing,
+            Overlay::LaunchConfig(_) => Outcome::Nothing,
             Overlay::Picker(picker) => match key.code {
                 KeyCode::Esc => Outcome::Close,
                 KeyCode::Up => {
@@ -84,6 +89,39 @@ impl App {
                     match picker.selected_item().map(|item| item.action.clone()) {
                         Some(PickerAction::SwitchBranch(branch)) => {
                             Outcome::Run(PickerAction::DeleteBranch(branch), None)
+                        }
+                        _ => Outcome::Nothing,
+                    }
+                }
+                KeyCode::Char('a') if picker.title == "Stashes" => {
+                    match picker.selected_item().map(|item| item.action.clone()) {
+                        Some(PickerAction::StashPop(index)) => {
+                            Outcome::Run(PickerAction::StashApply(index), None)
+                        }
+                        _ => Outcome::Nothing,
+                    }
+                }
+                KeyCode::Char('d') if picker.title == "Stashes" => {
+                    match picker.selected_item().map(|item| item.action.clone()) {
+                        Some(PickerAction::StashPop(index)) => {
+                            Outcome::Run(PickerAction::StashDrop(index), None)
+                        }
+                        _ => Outcome::Nothing,
+                    }
+                }
+                KeyCode::Char(side @ ('o' | 't' | 'b')) if picker.title == "Conflicts" => {
+                    let resolution = match side {
+                        'o' => Some(crate::git::ConflictSide::Ours),
+                        't' => Some(crate::git::ConflictSide::Theirs),
+                        'b' => Some(crate::git::ConflictSide::Both),
+                        _ => None,
+                    };
+                    match (
+                        resolution,
+                        picker.selected_item().map(|item| item.action.clone()),
+                    ) {
+                        (Some(side), Some(PickerAction::OpenPath(path))) => {
+                            Outcome::Run(PickerAction::ResolveConflict { path, side }, None)
                         }
                         _ => Outcome::Nothing,
                     }
@@ -337,6 +375,14 @@ impl App {
                 }
                 KeyCode::Char('r') => {
                     self.apply_diff_hunk(true);
+                    Outcome::Nothing
+                }
+                KeyCode::Char('s') => {
+                    self.stage_diff_hunk();
+                    Outcome::Nothing
+                }
+                KeyCode::Char('u') => {
+                    self.unstage_diff_hunk();
                     Outcome::Nothing
                 }
                 KeyCode::Char('n') => {

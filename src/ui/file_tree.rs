@@ -71,11 +71,7 @@ pub fn render_filter(frame: &mut Frame, area: Rect, filter: &TreeFilter, focused
             .and_then(|n| n.to_str())
             .unwrap_or("")
             .to_string();
-        let detail = path
-            .strip_prefix(&filter.root)
-            .unwrap_or(path)
-            .display()
-            .to_string();
+        let detail = filter.relative(path).display().to_string();
 
         let name_style = if selected {
             theme::bright_bold()

@@ -342,6 +342,7 @@ impl LanguageProvider for CProvider {
 
         // A preprocessor line reads as one distinct colour.
         if let Some(first) = chars.iter().position(|c| !c.is_whitespace())
+            && first >= i
             && chars[first] == '#'
         {
             push_merged(
@@ -682,5 +683,20 @@ mod tests {
         assert!(names.contains(&("Color", SymbolKind::Enum)));
         assert!(names.contains(&("ulong", SymbolKind::Type)));
         assert!(names.contains(&("add", SymbolKind::Function)));
+    }
+}
+
+#[cfg(test)]
+mod fuzz_regressions {
+    use super::*;
+
+    #[test]
+    fn a_preprocessor_marker_inside_a_finished_comment_is_not_an_attribute() {
+        let state = HighlightState {
+            in_block_comment: true,
+            ..Default::default()
+        };
+        let (spans, _) = CProvider::c().highlight("#*/", state);
+        assert_eq!(spans, vec![HighlightSpan::new(0, 3, TokenKind::Comment)]);
     }
 }

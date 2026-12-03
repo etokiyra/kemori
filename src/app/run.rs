@@ -20,12 +20,13 @@ impl App {
             let background_changed = self.apply_background_events();
             let animated = self.tick_animation();
             let external_changed = self.poll_external_changes();
+            let persistence_changed = self.tick_persistence();
             // Scan the project's languages once, after the user has engaged with
             // a project, so setup can be offered without blocking startup.
             if self.engaged && !self.project_scan_started {
                 self.project_scan_started = true;
                 self.background
-                    .detect_project_languages(self.workspace.root().to_path_buf());
+                    .detect_project_languages(self.workspace.roots());
             }
             let offered = self.maybe_offer_project_setup() || self.maybe_offer_tool_setup();
             if needs_redraw
@@ -36,6 +37,7 @@ impl App {
                 || debug_changed
                 || animated
                 || external_changed
+                || persistence_changed
                 || offered
                 || self.tick_status()
             {

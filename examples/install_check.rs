@@ -47,9 +47,15 @@ fn main() {
         Some("efmt") => kemori::language::tools::Tool::Efmt,
         Some("vue") => kemori::language::tools::Tool::VueLs,
         Some("svelte") => kemori::language::tools::Tool::SvelteLs,
+        Some("debugpy") => kemori::language::tools::Tool::Debugpy,
+        Some("dlv") => kemori::language::tools::Tool::Dlv,
+        Some("js-debug") => kemori::language::tools::Tool::JsDebug,
+        Some("netcoredbg") => kemori::language::tools::Tool::Netcoredbg,
+        Some("rdbg") => kemori::language::tools::Tool::Rdbg,
+        Some("php-debug") => kemori::language::tools::Tool::PhpDebug,
         other => {
             eprintln!(
-                "usage: install_check <omnisharp|jdtls|html|css|lua|kotlin|sql|asm|dart|elixir|swift|perl|pls|gopls|shfmt|clangd|phpactor|ruby|ruff|sqlfluff|dockerfile|cmake|cmake-format|xml|prettier|protobuf|solidity|zig|terraform|scalafmt|fourmolu|clojure|cljfmt|erlang|efmt|vue|svelte> (got {other:?})"
+                "usage: install_check <omnisharp|jdtls|html|css|lua|kotlin|sql|asm|dart|elixir|swift|perl|pls|gopls|shfmt|clangd|phpactor|ruby|ruff|sqlfluff|dockerfile|cmake|cmake-format|xml|prettier|protobuf|solidity|zig|terraform|scalafmt|fourmolu|clojure|cljfmt|erlang|efmt|vue|svelte|debugpy|dlv|js-debug|netcoredbg|rdbg|php-debug> (got {other:?})"
             );
             std::process::exit(2);
         }

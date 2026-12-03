@@ -50,35 +50,69 @@ fn handle_request(
                 outcome,
             });
         }
-        Request::WorkspaceSymbols { root, revision } => {
-            let symbols = language.workspace_symbols(&root, 3000);
+        Request::WorkspaceSymbols { roots, revision } => {
+            let mut symbols = Vec::new();
+            for root in &roots {
+                if symbols.len() >= 3000 {
+                    break;
+                }
+                symbols.extend(language.workspace_symbols(root, 3000 - symbols.len()));
+            }
             let _ = events.send(Event::WorkspaceSymbols { revision, symbols });
         }
-        Request::ProjectLanguages { root } => {
-            let languages = language.detect_project_languages(&root, PROJECT_SCAN_LIMIT);
+        Request::ProjectLanguages { roots } => {
+            let mut seen = Vec::new();
+            for root in &roots {
+                for language in language.detect_project_languages(root, PROJECT_SCAN_LIMIT) {
+                    if !seen.contains(&language) {
+                        seen.push(language);
+                    }
+                }
+            }
+            let languages = LanguageId::ALL
+                .iter()
+                .copied()
+                .filter(|language| seen.contains(language))
+                .collect();
             let _ = events.send(Event::ProjectLanguages(languages));
         }
         Request::ProjectDiagnostics {
-            root,
+            roots,
             skip,
             revision,
         } => {
-            let problems = language.project_diagnostics(&root, &skip, PROJECT_SCAN_LIMIT, 2000);
+            let per_root = (PROJECT_SCAN_LIMIT / roots.len().max(1)).max(1);
+            let mut problems = Vec::new();
+            let mut total = 0;
+            for root in &roots {
+                if total >= 2000 {
+                    break;
+                }
+                let found =
+                    language.project_diagnostics(root, &skip, per_root, 2000 - total);
+                total += found.iter().map(|file| file.diagnostics.len()).sum::<usize>();
+                problems.extend(found);
+            }
             let _ = events.send(Event::ProjectDiagnostics { revision, problems });
         }
         Request::SearchProject {
-            root,
+            roots,
             query,
             options,
             replacement,
             revision,
         } => {
-            let result =
-                crate::search::search_project(&root, &query, &options, replacement.as_deref(), 500);
+            let result = crate::search::search_roots(
+                &roots,
+                &query,
+                &options,
+                replacement.as_deref(),
+                500,
+            );
             let _ = events.send(Event::SearchResults { revision, result });
         }
         Request::ReplaceProject {
-            root,
+            roots,
             query,
             options,
             replacement,
@@ -87,7 +121,7 @@ fn handle_request(
         } => {
             let skip: HashSet<PathBuf> = skip.into_iter().collect();
             let result =
-                crate::search::replace_project(&root, &query, &options, &replacement, &skip);
+                crate::search::replace_roots(&roots, &query, &options, &replacement, &skip);
             let _ = events.send(Event::ProjectReplaced { revision, result });
         }
         Request::DiscoverTools => {
@@ -169,6 +203,44 @@ fn handle_request(
             let result = crate::git::blame(&root, &path);
             let _ = events.send(Event::GitBlame { root, path, result });
         }
+        Request::GitStashes { root } => {
+            let result = crate::git::stash_list(&root);
+            let _ = events.send(Event::GitStashes { root, result });
+        }
+        Request::GitStashPush { root, message } => {
+            let result = crate::git::stash_push(&root, &message);
+            send_git_operation(events, &root, "Stash", result);
+        }
+        Request::GitStashPop { root, index } => {
+            let result = crate::git::stash_pop(&root, index);
+            send_git_operation(events, &root, "Pop stash", result);
+        }
+        Request::GitStashApply { root, index } => {
+            let result = crate::git::stash_apply(&root, index);
+            send_git_operation(events, &root, "Apply stash", result);
+        }
+        Request::GitStashDrop { root, index } => {
+            let result = crate::git::stash_drop(&root, index);
+            send_git_operation(events, &root, "Drop stash", result);
+        }
+        Request::GitAmend { root, message } => {
+            let result = crate::git::amend(&root, &message);
+            send_git_operation(events, &root, "Amend commit", result);
+        }
+        Request::GitConflicts { root } => {
+            let result = crate::git::conflicts(&root);
+            let _ = events.send(Event::GitConflicts { root, result });
+        }
+        Request::GitResolveConflict { root, path, side } => {
+            let result = crate::git::resolve_conflict(&root, &path, side);
+            let _ = events.send(Event::GitConflictResolved {
+                root: root.clone(),
+                path,
+                side,
+                result,
+            });
+            let _ = events.send(Event::Git(GitInfo::detect(&root)));
+        }
         Request::GitBranchCheckout { root, branch } => {
             let result = crate::git::checkout(&root, &branch);
             send_git_operation(events, &root, "Switch branch", result);
@@ -187,6 +259,7 @@ fn handle_request(
             staged,
             patch,
             reverse,
+            reopen,
         } => {
             let result = crate::git::apply_patch(&root, &patch, reverse, staged);
             let _ = events.send(Event::GitPatchApplied {
@@ -194,6 +267,7 @@ fn handle_request(
                 path,
                 staged,
                 reverse,
+                reopen,
                 result,
             });
             let _ = events.send(Event::Git(GitInfo::detect(&root)));

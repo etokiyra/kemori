@@ -5,6 +5,9 @@ use super::*;
 impl App {
     /// Start any language server whose delay has elapsed.
     pub(super) fn poll_lsp_start(&mut self) {
+        if self.lsp_disabled {
+            return;
+        }
         let now = Instant::now();
         let due: Vec<LanguageId> = self
             .lsp
@@ -28,6 +31,10 @@ impl App {
 
     /// Restart the language server for the active document on demand.
     pub(super) fn restart_language_server(&mut self) {
+        if self.lsp_disabled {
+            self.set_status("Language servers are disabled (--no-lsp)");
+            return;
+        }
         let language = self
             .editor
             .active_document()
@@ -179,7 +186,14 @@ impl App {
         env: &[(String, String)],
     ) {
         let root = self.workspace.root().to_path_buf();
-        match Server::start_with_env(language, program, args, &root, env) {
+        match Server::start_with_env_folders(
+            language,
+            program,
+            args,
+            &root,
+            &self.workspace.roots(),
+            env,
+        ) {
             Ok(server) => {
                 let job = self
                     .lsp
@@ -379,11 +393,15 @@ impl App {
             })
             .collect();
         let pull_paths: Vec<PathBuf> = documents.iter().map(|(path, _)| path.clone()).collect();
+        let roots = self.workspace.roots();
         if let Some(server) = self
             .lsp
             .get_mut(&(self.workspace.root().to_path_buf(), language))
             .and_then(|job| job.server.as_mut())
         {
+            // Folders changed while the handshake was in flight: announce the
+            // final list now that the server is listening.
+            server.set_workspace_folders(&roots);
             for (path, text) in documents {
                 server.did_open(&path, &text);
             }
@@ -406,6 +424,9 @@ impl App {
     /// Start a language server for `language` when one is installed, after a
     /// short delay so opening a file never waits on server startup.
     pub(super) fn maybe_start_lsp(&mut self, language: LanguageId) {
+        if self.lsp_disabled {
+            return;
+        }
         if self
             .lsp
             .contains_key(&(self.workspace.root().to_path_buf(), language))
@@ -682,7 +703,6 @@ impl App {
     /// apply the open documents' entries to their live diagnostics.
     pub(super) fn apply_workspace_lsp_diagnostics(&mut self, language: LanguageId, value: &Value) {
         let encoding = self.lsp_encoding(language);
-        let root = self.workspace.root().to_path_buf();
         let reports = crate::language::lsp::parse_workspace_diagnostics(value);
         let mut entries = Vec::new();
         for (path, diagnostics) in reports {
@@ -704,11 +724,7 @@ impl App {
                 continue;
             }
             let lines: Vec<&str> = text.lines().collect();
-            let file = path
-                .strip_prefix(&root)
-                .unwrap_or(&path)
-                .display()
-                .to_string();
+            let file = self.workspace.relative_path(&path);
             for diagnostic in diagnostics {
                 let line = lines.get(diagnostic.start.line).copied().unwrap_or("");
                 let col = convert::lsp_to_char(line, diagnostic.start.col, encoding);

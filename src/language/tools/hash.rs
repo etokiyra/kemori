@@ -1,6 +1,6 @@
 
 /// SHA-256 of a file, using whichever tool the platform provides.
-fn file_sha256(path: &Path) -> Result<String, String> {
+pub(crate) fn file_sha256(path: &Path) -> Result<String, String> {
     // `sha256sum` (coreutils, busybox) and `shasum` (macOS) print the hex first.
     for (program, args) in [("sha256sum", &[][..]), ("shasum", &["-a", "256"][..])] {
         if let Ok(output) = install_command(program).args(args).arg(path).output()

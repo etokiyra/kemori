@@ -17,11 +17,15 @@ impl App {
         };
         let root = self.workspace.root().to_path_buf();
         let java_launch = self.debug.java_launch.clone();
+        let child_launch = self.debug.child_launch.take();
+        let launch_config = self.launch_config.clone();
         let Some(session) = self.debug.session.as_mut() else {
             return;
         };
         self.debug.launched = true;
-        let launched = if let Some(target) = &plan.attach {
+        let launched = if let Some(configuration) = child_launch {
+            session.launch_configuration(&configuration)
+        } else if let Some(target) = &plan.attach {
             session.attach(crate::debug::attach_arguments(&plan.adapter_id, target))
         } else if plan.adapter_id == "php" {
             session.launch_php(&plan.program, &root)
@@ -33,7 +37,13 @@ impl App {
                     &java.class_paths,
                     &java.cwd,
                 ),
-                _ => session.launch(&plan.program, &root, plan.launch_mode),
+                _ => session.launch_configured(
+                    &plan.program,
+                    &launch_config.working_directory(&root),
+                    plan.launch_mode,
+                    &launch_config.arguments(),
+                    &launch_config.environment(),
+                ),
             }
         };
         if let Err(err) = launched {

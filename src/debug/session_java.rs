@@ -37,6 +37,7 @@ impl DebugSession {
             incoming: rx,
             next_seq: 1,
             pending: HashMap::new(),
+            adapter_id: String::new(),
             initialized: false,
             started: Instant::now(),
             last_stderr: String::new(),

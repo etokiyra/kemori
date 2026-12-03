@@ -101,9 +101,9 @@ data-driven from one role set and selectable at runtime.
 - **Keybindings are intentionally not user-configurable.** Kemori keeps a
   conventional, keyboard-first keymap; a not-yet-existing arbitrary keybinding
   editor is out of scope by design, not by omission.
-- The light theme has deterministic render coverage but has not been viewed on a
-  real light terminal (see [LIMITATIONS.md](docs/LIMITATIONS.md)); a 16-colour /
-  `NO_COLOR` fallback belongs with item 4.
+- The light theme now has WCAG contrast checks and deterministic render
+  coverage; a human visual check on a real light terminal is still recommended.
+  A 16-colour / `NO_COLOR` fallback belongs with item 4.
 - Users cannot yet add their own themes (by design for now).
 
 **Direction.** A settings store under Kemori's state directory, a small set of
@@ -172,9 +172,10 @@ packages plus checksummed prebuilt tarballs. The README install section covers
 every path and the `sudo`/`secure_path` behaviour.
 
 **Remaining.**
-- A one-line installer (`curl … | sh`) installs the right prebuilt binary and
-  can update it.
-- The README install section stays the single authoritative source.
+- [x] A one-line installer (`curl … | sh`) installs the right prebuilt binary.
+- [x] `kemori --self-update` checks the latest release, verifies the archive
+  against `SHA256SUMS`, and replaces a writable installation in place.
+- [ ] The README install section stays the single authoritative source.
 
 **Depends on:** the release workflow (shipped in 0.1.0).
 
@@ -241,7 +242,9 @@ Valuable, but not what defines the first impression.
   *Acceptance:* a low-confidence file asks once and remembers the answer.
 - **Performance budgets.** *Goal:* Kemori stays fast on real files.
   *Acceptance:* budget tests assert startup time and opening a 50 MB file, and
-  regressions fail CI.
+  regressions fail CI. **Done:** `tests/performance.rs` also covers a
+  100k-file scan and frame latency, and `scripts/perf.sh` runs in a dedicated CI
+  job.
 - **Descriptor-driven provisioning.** *Goal:* add a language without new
   bespoke branches. *Acceptance:* a language's tooling is declared as data; the
   editor, UI and provisioning code need no per-language changes.
@@ -261,9 +264,10 @@ Real, but deferred; none of them is required for the core promise.
   log breakpoints, stack, scopes, variables, watches, stepping, attach and an
   expandable variable tree). Native/Swift attach is deferred (see
   [docs/LIMITATIONS.md](docs/LIMITATIONS.md#debugging)).
-- **Highlighting engine comparison.** Measure the hand-written tokenizers
-  against tree-sitter and record a recommendation in
-  [docs/DECISIONS.md](docs/DECISIONS.md); do not migrate without an explicit OK.
+- **Highlighting engine comparison.** **Done:** `scripts/bench-highlighters.sh`
+  measured all 48 hand-written providers; migration to tree-sitter is deferred
+  in [docs/DECISIONS.md](docs/DECISIONS.md) because current throughput is far
+  above interactive needs and the dependency cost is not justified.
 - **Plugin/provider API.** Only with a design that cannot bloat Kemori; see the
   non-goals.
 

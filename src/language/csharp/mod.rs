@@ -311,6 +311,7 @@ impl LanguageProvider for CSharpProvider {
 
         // Preprocessor / region directives.
         if let Some(first) = chars.iter().position(|c| !c.is_whitespace())
+            && first >= i
             && chars[first] == '#'
         {
             push_merged(
@@ -687,5 +688,20 @@ mod tests {
             | FormatOutcome::Failed(_) => {}
             FormatOutcome::Unsupported => panic!("C# should advertise a formatter"),
         }
+    }
+}
+
+#[cfg(test)]
+mod fuzz_regressions {
+    use super::*;
+
+    #[test]
+    fn a_directive_marker_inside_a_finished_comment_is_not_an_attribute() {
+        let state = HighlightState {
+            in_block_comment: true,
+            ..Default::default()
+        };
+        let (spans, _) = CSharpProvider.highlight("#*/", state);
+        assert_eq!(spans, vec![HighlightSpan::new(0, 3, TokenKind::Comment)]);
     }
 }

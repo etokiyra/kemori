@@ -21,6 +21,10 @@ impl App {
             }
             Overlay::Help(_) => return,
             Overlay::Settings(_) => return,
+            Overlay::LaunchConfig(state) => {
+                state.value_mut().push_str(text);
+                return;
+            }
             Overlay::DirPicker(_) => return,
             Overlay::Diff(_) => return,
             Overlay::Commit(_) => return,
@@ -70,6 +74,20 @@ impl App {
     pub(super) fn handle_global_key(&mut self, key: KeyEvent) -> bool {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let shift = key_shift(&key);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        if self.overlay.is_none() && alt && !ctrl && !shift {
+            match key.code {
+                KeyCode::Left => {
+                    self.execute_command(ids::NAV_BACK);
+                    return true;
+                }
+                KeyCode::Right => {
+                    self.execute_command(ids::NAV_FORWARD);
+                    return true;
+                }
+                _ => {}
+            }
+        }
         if key.code == KeyCode::F(1) {
             self.completion = None;
             self.toggle_help();
@@ -209,6 +227,7 @@ impl App {
                     ('b', _) => self.toggle_tree(),
                     ('e', _) => self.focus_tree(),
                     ('w', _) => self.execute_command(ids::CLOSE_TAB),
+                    ('x', true) => self.reopen_closed_tab(),
                     ('t', true) => self.open_terminal(),
                     ('t', false) => self.open_workspace_symbols(),
                     ('m', true) => self.execute_command(ids::DIAGNOSTICS_LIST),

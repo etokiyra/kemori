@@ -22,11 +22,14 @@ pub struct VisibleEntry {
 /// A lazy view of a project directory.
 pub struct FileTree {
     root: PathBuf,
+    /// Every workspace folder, primary first. A single root renders its
+    /// children directly; multiple roots add a collapsible row per folder.
+    roots: Vec<PathBuf>,
     expanded: HashSet<PathBuf>,
     cache: HashMap<PathBuf, Vec<EntryInfo>>,
     visible: Vec<VisibleEntry>,
-    /// Ignore rules from the project's `.gitignore` files.
-    ignore: Gitignore,
+    /// Ignore rules from each root's `.gitignore` files.
+    ignores: HashMap<PathBuf, Gitignore>,
     /// Currently highlighted row.
     pub selected: usize,
     /// Whether dotfiles and ignored directories are shown.
@@ -38,10 +41,11 @@ impl FileTree {
     pub fn new(root: &Path) -> Self {
         let mut tree = FileTree {
             root: root.to_path_buf(),
+            roots: vec![root.to_path_buf()],
             expanded: HashSet::new(),
             cache: HashMap::new(),
             visible: Vec::new(),
-            ignore: Gitignore::load(root),
+            ignores: HashMap::from([(root.to_path_buf(), Gitignore::load(root))]),
             selected: 0,
             show_hidden: false,
         };
@@ -52,6 +56,41 @@ impl FileTree {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Every workspace folder, primary first.
+    pub fn roots(&self) -> &[PathBuf] {
+        &self.roots
+    }
+
+    /// Replace the set of workspace folders. The first root becomes primary.
+    ///
+    /// Missing directories are ignored, duplicates are removed, and each root
+    /// starts out expanded so a newly added folder is immediately visible.
+    pub fn set_roots(&mut self, roots: &[PathBuf]) {
+        let mut unique: Vec<PathBuf> = Vec::new();
+        for root in roots {
+            if !root.is_dir() {
+                continue;
+            }
+            let root = root.canonicalize().unwrap_or_else(|_| root.clone());
+            if !unique.contains(&root) {
+                unique.push(root);
+            }
+        }
+        if unique.is_empty() {
+            unique.push(self.root.clone());
+        }
+        self.root = unique[0].clone();
+        self.roots = unique;
+        self.cache.clear();
+        self.ignores.clear();
+        for root in &self.roots {
+            self.ignores.insert(root.clone(), Gitignore::load(root));
+            self.expanded.insert(root.clone());
+        }
+        self.selected = 0;
+        self.rebuild();
     }
 
     pub fn entries(&self) -> &[VisibleEntry] {
@@ -77,7 +116,10 @@ impl FileTree {
     /// visible tree.
     pub fn refresh(&mut self) {
         self.cache.clear();
-        self.ignore = Gitignore::load(&self.root);
+        self.ignores.clear();
+        for root in &self.roots {
+            self.ignores.insert(root.clone(), Gitignore::load(root));
+        }
         self.rebuild();
     }
 
@@ -92,7 +134,8 @@ impl FileTree {
         self.expanded.clear();
         self.expanded.insert(self.root.clone());
         for path in paths {
-            if path.starts_with(&self.root) && path.is_dir() {
+            let inside = self.roots.iter().any(|root| path.starts_with(root));
+            if inside && path.is_dir() {
                 self.expanded.insert(path.clone());
             }
         }
@@ -137,7 +180,9 @@ impl FileTree {
         if entry.is_dir && entry.expanded {
             self.toggle_dir(&entry.path);
         } else if let Some(parent) = entry.path.parent()
-            && parent.starts_with(&self.root)
+            && self
+                .root_for(&entry.path)
+                .is_some_and(|root| parent.starts_with(root))
         {
             self.select_path(parent);
         }
@@ -152,8 +197,24 @@ impl FileTree {
 
     fn rebuild(&mut self) {
         self.visible.clear();
-        let root = self.root.clone();
-        self.visit(&root, 0);
+        if self.roots.len() <= 1 {
+            let root = self.root.clone();
+            self.visit(&root, 0);
+        } else {
+            for root in self.roots.clone() {
+                let expanded = self.expanded.contains(&root);
+                self.visible.push(VisibleEntry {
+                    path: root.clone(),
+                    name: folder_name(&root),
+                    depth: 0,
+                    is_dir: true,
+                    expanded,
+                });
+                if expanded {
+                    self.visit(&root, 1);
+                }
+            }
+        }
         if self.selected >= self.visible.len() {
             self.selected = self.visible.len().saturating_sub(1);
         }
@@ -198,8 +259,30 @@ impl FileTree {
         if entry.is_dir && filesystem::is_ignored_dir(&entry.name) {
             return false;
         }
-        !self.ignore.is_ignored(&entry.path, entry.is_dir)
+        match self
+            .root_for(&entry.path)
+            .and_then(|root| self.ignores.get(root))
+        {
+            Some(ignore) => !ignore.is_ignored(&entry.path, entry.is_dir),
+            None => true,
+        }
     }
+
+    /// The workspace folder containing `path`, preferring the deepest one.
+    pub fn root_for(&self, path: &Path) -> Option<&Path> {
+        self.roots
+            .iter()
+            .filter(|root| path.starts_with(root))
+            .max_by_key(|root| root.components().count())
+            .map(PathBuf::as_path)
+    }
+}
+
+fn folder_name(root: &Path) -> String {
+    root.file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| root.display().to_string())
 }
 
 #[cfg(test)]
@@ -231,6 +314,38 @@ mod tests {
         assert!(!names.iter().any(|n| n == "generated"));
         assert!(!names.iter().any(|n| n == "notes.tmp"));
         fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn multiple_roots_render_each_folder_and_its_files() {
+        let base = std::env::temp_dir().join(format!("kemori-tree-multi-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let first = base.join("first");
+        let second = base.join("second");
+        fs::create_dir_all(&first).unwrap();
+        fs::create_dir_all(&second).unwrap();
+        fs::write(first.join("one.rs"), "").unwrap();
+        fs::write(second.join("two.rs"), "").unwrap();
+
+        let mut tree = FileTree::new(&first);
+        tree.set_roots(&[first.clone(), second.clone()]);
+        let shown = names(&tree);
+        assert!(shown.contains(&"first".to_string()));
+        assert!(shown.contains(&"second".to_string()));
+        assert!(shown.contains(&"one.rs".to_string()));
+        assert!(shown.contains(&"two.rs".to_string()));
+        assert_eq!(
+            tree.root_for(&second.join("two.rs")),
+            Some(second.as_path())
+        );
+
+        // Collapsing second hides its files but keeps its folder row.
+        tree.set_expanded(std::slice::from_ref(&first));
+        let shown = names(&tree);
+        assert!(shown.contains(&"second".to_string()));
+        assert!(!shown.contains(&"two.rs".to_string()));
+
+        fs::remove_dir_all(&base).ok();
     }
 
     #[test]

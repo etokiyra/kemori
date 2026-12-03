@@ -16,6 +16,7 @@ while read -r header; do
   esac
   read -r blank
   body=$(dd bs=1 count="$len" 2>/dev/null)
+  printf '%s\n' "$body" >> "$log"
   id=$(printf '%s' "$body" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
   method=$(printf '%s' "$body" | sed -n 's/.*"method":"\([^"]*\)".*/\1/p')
   if [ "$method" = "initialize" ]; then
@@ -56,7 +57,12 @@ done
     perms.set_mode(0o755);
     fs::set_permissions(&script, perms).unwrap();
 
+    let extra = dir.with_file_name(format!("{}-extra", dir.file_name().unwrap().to_string_lossy()));
+    let _ = fs::remove_dir_all(&extra);
+    fs::create_dir_all(&extra).unwrap();
+
     let mut app = app_with_file(&file);
+    app.add_workspace_root(extra.clone());
     app.lsp.clear();
     app.start_lsp(
         LanguageId::Rust,
@@ -81,8 +87,31 @@ done
     let initialized = fs::read_to_string(&log).expect("initialize log");
     assert!(
         initialized.contains("\"workspaceFolders\":[")
-            && initialized.contains("\"name\":\"workspace\""),
-        "initialize should advertise the workspace folder: {initialized}"
+            && initialized.contains("\"name\":\"workspace\"")
+            && initialized.contains(&extra.to_string_lossy().to_string()),
+        "initialize should advertise every workspace folder: {initialized}"
+    );
+
+    // Adding a folder to a ready server sends didChangeWorkspaceFolders.
+    let late = dir.with_file_name(format!("{}-late", dir.file_name().unwrap().to_string_lossy()));
+    let _ = fs::remove_dir_all(&late);
+    fs::create_dir_all(&late).unwrap();
+    app.add_workspace_root(late.clone());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        let logged = fs::read_to_string(&log).unwrap_or_default();
+        if logged.contains("workspace/didChangeWorkspaceFolders")
+            && logged.contains(&late.to_string_lossy().to_string())
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let logged = fs::read_to_string(&log).unwrap_or_default();
+    assert!(
+        logged.contains("workspace/didChangeWorkspaceFolders")
+            && logged.contains(&late.to_string_lossy().to_string()),
+        "a running server should learn about a new workspace folder: {logged}"
     );
 
     // The mock finishes the progress token when it receives this request.
@@ -104,4 +133,6 @@ done
         "the end progress notification should clear the token"
     );
     fs::remove_dir_all(&dir).ok();
+    fs::remove_dir_all(&extra).ok();
+    fs::remove_dir_all(&late).ok();
 }

@@ -463,3 +463,156 @@ fn formats_blame_dates() {
     assert_eq!(super::blame::format_epoch_date(0), "1970-01-01");
     assert_eq!(super::blame::format_epoch_date(1_700_000_000), "2023-11-14");
 }
+
+#[test]
+fn stashes_pops_and_lists_changes() {
+    let Some(dir) = temp_repo("stash") else {
+        return;
+    };
+    let file = dir.join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "initial"]);
+    std::fs::write(&file, "two\n").unwrap();
+
+    stash_push(&dir, "work in progress").unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\n");
+    let stashes = stash_list(&dir).unwrap();
+    assert_eq!(stashes.len(), 1);
+    assert!(stashes[0].message.contains("work in progress"));
+    assert_eq!(stashes[0].selector, "stash@{0}");
+
+    stash_pop(&dir, 0).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "two\n");
+    assert!(stash_list(&dir).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn stash_apply_keeps_and_drop_removes() {
+    let Some(dir) = temp_repo("stash-apply") else {
+        return;
+    };
+    let file = dir.join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "initial"]);
+    std::fs::write(&file, "two\n").unwrap();
+    stash_push(&dir, "keep me").unwrap();
+
+    stash_apply(&dir, 0).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "two\n");
+    assert_eq!(stash_list(&dir).unwrap().len(), 1);
+    stash_drop(&dir, 0).unwrap();
+    assert!(stash_list(&dir).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn amends_the_tip_commit_and_includes_staged_changes() {
+    let Some(dir) = temp_repo("amend") else {
+        return;
+    };
+    let file = dir.join("a.txt");
+    std::fs::write(&file, "one\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "original subject"]);
+    std::fs::write(&file, "two\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+
+    amend(&dir, "amended subject").unwrap();
+    let commits = log(&dir, 1).unwrap();
+    assert_eq!(commits[0].subject, "amended subject");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "two\n");
+    assert!(GitInfo::detect(&dir).files.is_empty());
+    assert!(amend(&dir, " ").is_err());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn stages_and_unstages_one_hunk_in_the_index() {
+    let Some(dir) = temp_repo("hunk-stage") else {
+        return;
+    };
+    let file = dir.join("a.txt");
+    let original: String = (1..=30).map(|n| format!("line {n}\n")).collect();
+    std::fs::write(&file, &original).unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "initial"]);
+    let changed =
+        original
+            .replacen("line 1\n", "line one\n", 1)
+            .replacen("line 30\n", "line thirty\n", 1);
+    std::fs::write(&file, &changed).unwrap();
+
+    let text = diff(&dir, &file, false).unwrap();
+    let second = text
+        .match_indices("\n@@")
+        .nth(1)
+        .map(|(index, _)| index + 1)
+        .expect("two hunks");
+    let patch = &text[..second];
+    apply_patch(&dir, patch, false, true).unwrap();
+
+    let staged = diff(&dir, &file, true).unwrap();
+    assert!(staged.contains("line one"));
+    assert!(!staged.contains("line thirty"));
+    let working = diff(&dir, &file, false).unwrap();
+    assert!(!working.contains("line one"));
+    assert!(working.contains("line thirty"));
+
+    apply_patch(&dir, patch, true, true).unwrap();
+    assert!(diff(&dir, &file, true).unwrap().is_empty());
+    let working = diff(&dir, &file, false).unwrap();
+    assert!(working.contains("line one"));
+    assert!(working.contains("line thirty"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn conflicted_repo(name: &str) -> Option<PathBuf> {
+    let dir = temp_repo(name)?;
+    let file = dir.join("a.txt");
+    std::fs::write(&file, "base\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "base"]);
+    let base = GitInfo::detect(&dir).branch?;
+    run_git(&dir, &["checkout", "-qb", "side"]);
+    std::fs::write(&file, "incoming\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "side"]);
+    run_git(&dir, &["checkout", "-q", &base]);
+    std::fs::write(&file, "current\n").unwrap();
+    run_git(&dir, &["add", "--", "a.txt"]);
+    run_git(&dir, &["commit", "-qm", "current"]);
+    run_git(&dir, &["merge", "side"]);
+    Some(dir)
+}
+
+#[test]
+fn lists_and_resolves_a_conflict_to_the_current_side() {
+    let Some(dir) = conflicted_repo("conflict-ours") else {
+        return;
+    };
+    let file = dir.join("a.txt");
+    assert_eq!(conflicts(&dir).unwrap(), vec![file.clone()]);
+    resolve_conflict(&dir, &file, ConflictSide::Ours).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "current\n");
+    assert!(conflicts(&dir).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn resolving_both_sides_keeps_both_blocks() {
+    let Some(dir) = conflicted_repo("conflict-both") else {
+        return;
+    };
+    let file = dir.join("a.txt");
+    resolve_conflict(&dir, &file, ConflictSide::Both).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("current"));
+    assert!(text.contains("incoming"));
+    assert!(!text.contains("<<<<<<<"));
+    assert!(conflicts(&dir).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
