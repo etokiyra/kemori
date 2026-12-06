@@ -1,8 +1,8 @@
 # NEXT — the working plan for turning Kemori into a full IDE
 
-**Status snapshot:** 2026-12-06, post-3.4.1 interface design pass.
+**Status snapshot:** 2026-12-06, version 3.5.0 interface design release (local build; publication pending).
 **Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (1070 library tests, 62 render tests, 4 CLI tests, 4 deterministic fuzz properties and 3 theme/keymap checks, plus tooling suites with ignored live tests). `sh scripts/perf.sh` passes the four release-mode performance budgets and `sh scripts/fuzz.sh` passes the deep provider/regex corpus. `sh scripts/live-debug.sh` passes native C, Python, Go and JS/TS live sessions (the other adapters skip), and `cargo test --test optional_servers -- --ignored` passes 32 tests with `clangd` live for handshake, completion and diagnostics while unprovisioned servers skip. The provisioned `docker-langserver`, `neocmakelsp`, `lemminx`, `protols`, `nomicfoundation-solidity-language-server`, `zls`, `terraform-ls`, `clojure-lsp`, `elp`, `vue-language-server` and `svelte-language-server` completed live LSP handshakes on Linux glibc x86_64, `cmake-format` formatted a snapshot through stdin, `xmllint --format`, `zig fmt --stdin`, `terraform fmt -`, `scalafmt 3.11.5 --stdin`, `fourmolu 0.21.0.0 --stdin-input-file`, `cljfmt fix -q -` and `efmt -` were checked the same way, Prettier formatted GraphQL, Solidity, Vue SFCs and Svelte components through managed Node.js, and `clang-format` formatted a `.proto` snapshot. R's `languageserver` is wired but not live-verified (no R runtime on the audit host), Metals is wired for discovery but not live-verified (no JVM/Coursier stack on the audit host), HLS is wired for discovery but not live-verified (no GHC/Cabal/Stack toolchain on the audit host), and Julia's LanguageServer.jl/`jlfmt` are wired for discovery but not live-verified (no Julia runtime on the audit host).
-**Release status:** `v3.4.1` is published on crates.io, docs.rs and GitHub as the macOS CI fix for the 3.4.0 full-IDE polish release. Both releases include four prebuilt tarballs, `.deb`/`.rpm` assets and verified checksums. AUR publication is still blocked by account registration.
+**Release status:** `v3.4.1` is the last published release (crates.io, docs.rs and GitHub). `v3.5.0` is the interface-design release built and installed locally from `master`; publication is the next release step. Both 3.4.x releases include four prebuilt tarballs, `.deb`/`.rpm` assets and verified checksums. AUR publication is still blocked by account registration.
 
 ### Interface design pass (2026-12-06)
 
@@ -1232,6 +1232,7 @@ Keep this table current so the next session knows where to resume.
 | Release 3.3.1 | checkpoint | v3.3.1 | Stabilizes the branch-picker test on macOS CI; same feature set as 3.3.0 |
 | Release 3.4.0 | release | v3.4.0 | Full-IDE polish: Git/workspace/CLI/self-update, quality gates, JS/TS debug, navigation, outline, autosave and debug UX |
 | Release 3.4.1 | patch | v3.4.1 | Canonicalizes multi-root temporary paths so the macOS CI matrix passes |
+| Release 3.5.0 | local | master | Interface design pass: two-row frame, one navigator, pages/popovers, searchable Settings/Help, mouse and toast polish |
 | AUR publication | blocked | dd64f6b | AUR account registration is disabled; packages remain at 3.0.0 and cannot be pushed until registration reopens |
 | 1. Bottom panel | done | 3f1083e | Problems, Output and Debug Console; `Ctrl+J`, tab switching, resize, per-tab state |
 | 1. Integrated terminal | done | unreleased | PTY via `libc`, four-tab panel, sessions, scrollback, copy/paste, resize, process-group shutdown |

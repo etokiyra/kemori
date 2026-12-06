@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Kemori was previously published as **Koda** (crate `koda-ide`, binary `koda`).
 Historical entries below retain the old name; 3.0.0 is the rename release.
 
-## [Unreleased]
+## [3.5.0] - 2026-12-06
 
 ### Changed
 - **Interface design pass.** The frame is now two rows instead of three: a top
