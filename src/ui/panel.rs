@@ -360,7 +360,11 @@ fn render_terminal(frame: &mut Frame, area: Rect, app: &mut App) {
 
 fn render_debug(frame: &mut Frame, area: Rect, app: &App) {
     use crate::app::debug::DebugStatus;
-    if app.debug.status == DebugStatus::Inactive && app.debug.frames.is_empty() {
+    let breakpoints = breakpoint_rows(app);
+    if app.debug.status == DebugStatus::Inactive
+        && app.debug.frames.is_empty()
+        && breakpoints.is_empty()
+    {
         render_message(
             frame,
             area,
@@ -416,6 +420,23 @@ fn render_debug(frame: &mut Frame, area: Rect, app: &App) {
             stack.push(Line::from(Span::styled(text, style)));
         }
     }
+    let remaining = (halves[0].height as usize).saturating_sub(stack.len());
+    if remaining > 1 {
+        stack.push(Line::from(""));
+        stack.push(Line::from(Span::styled(" Breakpoints", theme::muted())));
+        if breakpoints.is_empty() {
+            stack.push(Line::from(Span::styled("  (none)", theme::dim())));
+        } else {
+            for (name, line, conditional) in breakpoints.iter().take(remaining - 2) {
+                let glyph = if *conditional { "◆" } else { "●" };
+                stack.push(Line::from(vec![
+                    Span::styled(format!("  {glyph} "), theme::error()),
+                    Span::styled(name.clone(), theme::text()),
+                    Span::styled(format!(":{line}"), theme::dim()),
+                ]));
+            }
+        }
+    }
     frame.render_widget(Paragraph::new(Text::from(stack)), halves[0]);
 
     let mut variables = vec![Line::from(Span::styled(" Variables", theme::muted()))];
@@ -448,6 +469,28 @@ fn render_debug(frame: &mut Frame, area: Rect, app: &App) {
         }
     }
     frame.render_widget(Paragraph::new(Text::from(variables)), halves[1]);
+}
+
+/// Every breakpoint in the open documents, ready for the Debug tab.
+fn breakpoint_rows(app: &App) -> Vec<(String, usize, bool)> {
+    let mut rows = Vec::new();
+    for doc in &app.editor.documents {
+        if doc.breakpoints.is_empty() {
+            continue;
+        }
+        let name = doc
+            .buffer
+            .path
+            .as_deref()
+            .and_then(|path| path.file_name())
+            .and_then(|name| name.to_str())
+            .unwrap_or("Untitled")
+            .to_string();
+        for &row in &doc.breakpoints {
+            rows.push((name.clone(), row + 1, doc.breakpoint_is_conditional(row)));
+        }
+    }
+    rows
 }
 
 fn render_debug_console(frame: &mut Frame, area: Rect, app: &App) {

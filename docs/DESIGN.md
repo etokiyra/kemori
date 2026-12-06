@@ -139,6 +139,7 @@ inline surfaces. They follow the cursor and never steal focus.
 - `▸` / `▾` — expand / collapse.
 - `❯` — selection pointer.
 - `●` — unsaved document or breakpoint, depending on surface.
+- `◆` — conditional breakpoint.
 - `✖` / `⚠` / `ℹ` — error / warning / info.
 - `⎇` — git branch.
 - `☾` — project context on the welcome screen.

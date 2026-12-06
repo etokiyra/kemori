@@ -34,6 +34,9 @@ Historical entries below retain the old name; 3.0.0 is the rename release.
   coloured, and the footer reports hunk position and staging keys.
 - **Toasts have their own lane.** Notifications stack above the panel or
   statusline instead of landing on the panel's key border.
+- **The Debug panel lists breakpoints even without a session.** Conditional
+  breakpoints use `◆`, ordinary ones `●`, and the location is shown as
+  `file:line`.
 - **Mouse support follows the controls.** The wheel scrolls the viewport without
   moving the cursor; clicks switch tabs, tree rows, panel tabs and status
   segments, toggle gutter breakpoints and close the panel; dragging the

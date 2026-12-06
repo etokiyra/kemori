@@ -78,7 +78,7 @@ Adding a language means implementing `LanguageProvider` and registering it in
 - Comments explain *why*, not *what*. Stale comments are worse than none.
 - Public items get doc comments explaining intent.
 - UI strings use plain ASCII except intentional glyphs
-  (`▸ ▾ │ ─ ● ⎇ ❯ ✦ ☾ ✓ ✖ ⚠ ℹ ✕ ┃ ┤`). One glyph has one meaning; see
+  (`▸ ▾ │ ─ ● ◆ ⎇ ❯ ✦ ☾ ✓ ✖ ⚠ ℹ ✕ ┃ ┤`). One glyph has one meaning; see
   [docs/DESIGN.md](docs/DESIGN.md#glyphs).
 - Measure positions in **characters**, not bytes.
 - Run external processes through `process::wait_captured` (or

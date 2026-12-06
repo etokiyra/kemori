@@ -1596,3 +1596,23 @@ fn help_filter_narrows_the_cheatsheet() {
     );
     cleanup(&dir);
 }
+
+#[test]
+fn the_debug_panel_lists_breakpoints_without_a_session() {
+    let dir = temp_project("debug-breakpoints");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+    app.execute_command(ids::TOGGLE_BREAKPOINT);
+    app.execute_command(ids::PANEL_DEBUG);
+
+    let screen = draw_at(&mut app, 100, 30);
+    assert!(
+        screen.contains("Breakpoints"),
+        "the breakpoint section should be visible:\n{screen}"
+    );
+    assert!(
+        screen.contains("main.rs:1"),
+        "the breakpoint location should be visible:\n{screen}"
+    );
+    cleanup(&dir);
+}

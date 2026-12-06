@@ -24,6 +24,7 @@ The full design rationale and invariants now live in
 - **Diff review page** without raw `---`/`+++` noise, with hunk position and
   staging keys.
 - **Toast lane** above the panel or statusline.
+- **Breakpoint list** in the Debug tab, visible without an active session.
 - **Mouse support**: wheel scrolls the viewport without moving the cursor; tabs,
   tree rows, panel tabs, panel close, gutter and status position are clickable;
   navigator and panel borders drag-resize.
