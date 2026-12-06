@@ -36,8 +36,20 @@ pub struct Session {
     pub expanded: Vec<PathBuf>,
     /// Whether dotfiles and ignored directories are shown.
     pub show_hidden: bool,
+    /// Whether the navigator column is visible.
+    pub tree_visible: bool,
+    /// Navigator width in cells.
+    pub nav_width: u16,
+    /// Outline section height in rows.
+    pub outline_height: u16,
     /// Whether the persistent document outline is shown.
     pub outline_visible: bool,
+    /// Whether the bottom panel was open.
+    pub panel_open: bool,
+    /// Bottom panel height in rows.
+    pub panel_height: u16,
+    /// Active bottom-panel tab, as an index into `PanelTab::ALL`.
+    pub panel_tab: usize,
     /// Undo histories for clean files.
     pub histories: Vec<PersistedHistory>,
     /// Whether the editor was split.
@@ -71,7 +83,13 @@ impl Session {
             "roots": self.roots.iter().map(|root| json!(root.to_string_lossy())).collect::<Vec<_>>(),
             "expanded": self.expanded.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
             "show_hidden": self.show_hidden,
+            "tree_visible": self.tree_visible,
+            "nav_width": self.nav_width,
+            "outline_height": self.outline_height,
             "outline_visible": self.outline_visible,
+            "panel_open": self.panel_open,
+            "panel_height": self.panel_height,
+            "panel_tab": self.panel_tab,
             "histories": self.histories.iter().map(|entry| json!({
                 "path": entry.path.to_string_lossy(),
                 "fingerprint": entry.fingerprint,
@@ -157,10 +175,34 @@ impl Session {
                 .get("show_hidden")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            tree_visible: value
+                .get("tree_visible")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            nav_width: value
+                .get("nav_width")
+                .and_then(Value::as_u64)
+                .map(|width| width.clamp(16, 48) as u16)
+                .unwrap_or(28),
+            outline_height: value
+                .get("outline_height")
+                .and_then(Value::as_u64)
+                .map(|height| height.clamp(3, 30) as u16)
+                .unwrap_or(8),
             outline_visible: value
                 .get("outline_visible")
                 .and_then(Value::as_bool)
                 .unwrap_or(true),
+            panel_open: value
+                .get("panel_open")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            panel_height: value
+                .get("panel_height")
+                .and_then(Value::as_u64)
+                .map(|height| height.clamp(3, 40) as u16)
+                .unwrap_or(8),
+            panel_tab: value.get("panel_tab").and_then(Value::as_u64).unwrap_or(0) as usize,
             histories,
             split: value.get("split").and_then(Value::as_bool).unwrap_or(false),
             pane_left: value.get("pane_left").and_then(Value::as_u64).unwrap_or(0) as usize,
@@ -269,7 +311,13 @@ mod tests {
             roots: vec![PathBuf::from("/tmp/a"), PathBuf::from("/tmp/b")],
             expanded: vec![PathBuf::from("/tmp/src")],
             show_hidden: true,
+            tree_visible: true,
+            nav_width: 30,
+            outline_height: 9,
             outline_visible: true,
+            panel_open: true,
+            panel_height: 8,
+            panel_tab: 2,
             histories: vec![PersistedHistory {
                 path: PathBuf::from("/tmp/a.rs"),
                 fingerprint: fingerprint("fn main() {}\n"),

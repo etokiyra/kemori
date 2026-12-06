@@ -8,7 +8,7 @@ pub mod panel;
 
 pub use jump::OutlineEntry;
 pub use settings::{SETTINGS_ROWS, SettingsRow, SettingsState};
-pub use status::{Status, Toast, ToastKind};
+pub use status::{LspStatus, Status, Toast, ToastKind};
 pub use variable_tree::VariableTree;
 
 mod availability;
@@ -35,7 +35,7 @@ mod lsp_highlights;
 mod lsp_pending;
 mod lsp_progress;
 mod lsp_response;
-mod mouse;
+pub(crate) mod mouse;
 mod panes;
 pub mod project_search;
 mod recovery;
@@ -143,20 +143,6 @@ const MAX_LSP_RESTARTS: u32 = 2;
 /// work would reset its budget on every handshake and restart forever.
 const LSP_STABLE_UPTIME: Duration = Duration::from_secs(60);
 
-/// The state of the language-server connection, for the statusline and setup.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum LspStatus {
-    /// No server is running (and none is expected).
-    #[default]
-    Offline,
-    /// A server was started and the handshake is in progress.
-    Starting,
-    /// The server is initialized and serving features.
-    Ready,
-    /// A server could not be started or exited.
-    Failed(String),
-}
-
 /// How to launch a language server: the program, its arguments and any extra
 /// environment (used to point managed servers at Kemori-provisioned runtimes).
 struct LspLaunch {
@@ -249,6 +235,11 @@ enum HierarchyGoal {
     Sub,
 }
 
+/// Format a count with the right singular or plural noun.
+pub(super) fn plural(count: usize, singular: &str, plural: &str) -> String {
+    format!("{count} {}", if count == 1 { singular } else { plural })
+}
+
 pub use welcome::{WelcomeAction, WelcomeItem};
 
 /// The root application object.
@@ -312,6 +303,10 @@ pub struct App {
     /// Screen position of the editor cursor, updated during rendering.
     pub cursor_screen: Option<(u16, u16)>,
     pub tree_visible: bool,
+    /// Width of the navigator column in cells.
+    pub nav_width: u16,
+    /// Height of the outline section inside the navigator.
+    pub outline_height: u16,
     /// Whether the document outline stays visible below the file tree.
     pub outline_visible: bool,
     /// Whether diagnostic messages are shown at the end of their line.
@@ -473,6 +468,8 @@ pub struct App {
     last_disk_check: Instant,
     /// Last rendered editor body rectangle, for mouse hit-testing.
     pub editor_body_rect: Option<ratatui::layout::Rect>,
+    /// Rectangles recorded for the next mouse event.
+    pub(crate) hits: mouse::UiHits,
     /// Anchor for an in-progress mouse drag selection.
     pub mouse_drag_anchor: Option<Position>,
     /// Languages for which Kemori has already offered to install a missing
@@ -592,7 +589,11 @@ impl App {
             hover_request: None,
             pending_completion_resolve: None,
             cursor_screen: None,
+            editor_body_rect: None,
+            hits: mouse::UiHits::default(),
             tree_visible: true,
+            nav_width: 28,
+            outline_height: 8,
             outline_visible: true,
             inline_diagnostics: true,
             wrap: settings.soft_wrap,
@@ -677,7 +678,6 @@ impl App {
             pending_stage_refresh: false,
             pending_code_actions: Vec::new(),
             last_disk_check: Instant::now(),
-            editor_body_rect: None,
             mouse_drag_anchor: None,
             setup_offered: std::collections::HashSet::new(),
             project_languages: None,

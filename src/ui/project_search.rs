@@ -7,38 +7,19 @@
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
-use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
+use ratatui::widgets::Paragraph;
 
 use crate::app::project_search::{ProjectSearchField, ProjectSearchState};
-use crate::ui::{art, centered, theme};
+use crate::ui::{art, scroll, surface, theme};
 
 /// Render the search overlay.
 pub fn render(frame: &mut Frame, area: Rect, state: &ProjectSearchState) {
     if area.width == 0 || area.height == 0 {
         return;
     }
-    let width = ((area.width as u32 * 9 / 10) as u16)
-        .clamp(50, 140)
-        .min(area.width.max(1));
-    let height = ((area.height as u32 * 4 / 5) as u16)
-        .clamp(10, 40)
-        .min(area.height.max(1));
-    let rect = centered(area, width, height);
-
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(theme::accent())
-        .style(Style::default().bg(theme::panel_bg()))
-        .title(Line::from(vec![
-            Span::styled("✦ ", theme::star()),
-            Span::styled("Search in Project", theme::accent_bold()),
-            Span::styled(" ✦", theme::star()),
-        ]));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
+    let surface = surface::page(frame, area, "Search in Project");
+    let inner = surface.inner;
     if inner.height == 0 || inner.width == 0 {
         return;
     }
@@ -186,6 +167,7 @@ fn render_results(frame: &mut Frame, area: Rect, state: &ProjectSearchState) {
     let visible = area.height as usize;
     let scroll = scroll_for(selected_row, rows.len(), visible);
 
+    let width = scroll::content_width(area, rows.len(), visible);
     let lines: Vec<Line> = rows
         .iter()
         .skip(scroll)
@@ -224,7 +206,8 @@ fn render_results(frame: &mut Frame, area: Rect, state: &ProjectSearchState) {
             }
         })
         .collect();
-    frame.render_widget(Paragraph::new(Text::from(lines)), area);
+    frame.render_widget(Paragraph::new(Text::from(lines)), Rect { width, ..area });
+    scroll::vertical(frame, area, scroll, rows.len(), visible);
 }
 
 fn render_footer(frame: &mut Frame, area: Rect, state: &ProjectSearchState) {

@@ -36,8 +36,16 @@ impl App {
 
     /// Handle a key while the Settings screen is open.
     pub(super) fn handle_settings_key(&mut self, key: KeyEvent) {
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
         match key.code {
             KeyCode::Esc => {
+                if let Overlay::Settings(state) = &mut self.overlay
+                    && !state.query.is_empty()
+                {
+                    state.clear_query();
+                    return;
+                }
                 self.overlay = Overlay::None;
                 return;
             }
@@ -53,6 +61,25 @@ impl App {
                 }
                 return;
             }
+            KeyCode::Backspace => {
+                if let Overlay::Settings(state) = &mut self.overlay {
+                    state.backspace();
+                }
+                return;
+            }
+            // Space toggles the selected row when no filter is active; once a
+            // filter is being typed it is just another character.
+            KeyCode::Char(' ')
+                if !control
+                    && !alt
+                    && matches!(&self.overlay, Overlay::Settings(state) if state.query.is_empty()) =>
+                {}
+            KeyCode::Char(character) if !control && !alt => {
+                if let Overlay::Settings(state) = &mut self.overlay {
+                    state.push_char(character);
+                }
+                return;
+            }
             _ => {}
         }
         let row = match &self.overlay {
@@ -60,7 +87,7 @@ impl App {
             _ => return,
         };
         match key.code {
-            KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Right => self.change_setting(row, 1),
+            KeyCode::Enter | KeyCode::Right | KeyCode::Char(' ') => self.change_setting(row, 1),
             KeyCode::Left => self.change_setting(row, -1),
             _ => {}
         }
@@ -169,43 +196,92 @@ impl SettingsRow {
     }
 }
 
-/// Selection state for the Settings screen.
+/// Selection and filter state for the Settings screen.
 pub struct SettingsState {
     pub selected: usize,
+    pub query: String,
 }
 
 impl Default for SettingsState {
     fn default() -> Self {
-        SettingsState { selected: 1 }
+        SettingsState {
+            selected: 1,
+            query: String::new(),
+        }
     }
 }
 
 impl SettingsState {
     pub fn selected_row(&self) -> SettingsRow {
-        SETTINGS_ROWS[self.selected.min(SETTINGS_ROWS.len() - 1)]
+        let selectable = self.selectable_rows();
+        let index = if selectable.contains(&self.selected) {
+            self.selected
+        } else {
+            *selectable.first().unwrap_or(&0)
+        };
+        SETTINGS_ROWS[index.min(SETTINGS_ROWS.len().saturating_sub(1))]
     }
 
-    /// Move the selection to the previous actionable row.
+    /// Indices into `SETTINGS_ROWS` to render.
+    ///
+    /// With an empty filter this is every row, including section headings.
+    /// With a filter it is only the matching actionable rows, so the list reads
+    /// as search results rather than a set of orphaned headings.
+    pub fn visible_rows(&self) -> Vec<usize> {
+        if self.query.trim().is_empty() {
+            return (0..SETTINGS_ROWS.len()).collect();
+        }
+        self.selectable_rows()
+    }
+
+    /// Actionable rows that match the current filter.
+    pub fn selectable_rows(&self) -> Vec<usize> {
+        let query = self.query.to_lowercase();
+        SETTINGS_ROWS
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.is_actionable())
+            .filter(|(_, row)| query.is_empty() || row.label().to_lowercase().contains(&query))
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    pub fn push_char(&mut self, character: char) {
+        self.query.push(character);
+        self.selected = self.selectable_rows().first().copied().unwrap_or(0);
+    }
+
+    pub fn backspace(&mut self) {
+        self.query.pop();
+        self.selected = self.selectable_rows().first().copied().unwrap_or(0);
+    }
+
+    pub fn clear_query(&mut self) {
+        self.query.clear();
+        self.selected = self.selectable_rows().first().copied().unwrap_or(0);
+    }
+
+    /// Move the selection to the previous selectable row.
     pub fn move_up(&mut self) {
-        let mut index = self.selected;
-        while index > 0 {
-            index -= 1;
-            if SETTINGS_ROWS[index].is_actionable() {
-                self.selected = index;
-                return;
+        let selectable = self.selectable_rows();
+        if let Some(position) = selectable.iter().position(|index| *index == self.selected) {
+            if position > 0 {
+                self.selected = selectable[position - 1];
             }
+        } else if let Some(first) = selectable.first() {
+            self.selected = *first;
         }
     }
 
-    /// Move the selection to the next actionable row.
+    /// Move the selection to the next selectable row.
     pub fn move_down(&mut self) {
-        let mut index = self.selected;
-        while index + 1 < SETTINGS_ROWS.len() {
-            index += 1;
-            if SETTINGS_ROWS[index].is_actionable() {
-                self.selected = index;
-                return;
+        let selectable = self.selectable_rows();
+        if let Some(position) = selectable.iter().position(|index| *index == self.selected) {
+            if position + 1 < selectable.len() {
+                self.selected = selectable[position + 1];
             }
+        } else if let Some(first) = selectable.first() {
+            self.selected = *first;
         }
     }
 }

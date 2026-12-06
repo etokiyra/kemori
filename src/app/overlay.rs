@@ -611,10 +611,11 @@ impl NewProject {
     }
 }
 
-/// Scroll state for the help cheatsheet.
+/// Scroll and filter state for the help cheatsheet.
 #[derive(Default)]
 pub struct Help {
     pub scroll: usize,
+    pub query: String,
 }
 
 /// A simple subsequence fuzzy matcher. Lower scores are better.

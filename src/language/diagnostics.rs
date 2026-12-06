@@ -35,8 +35,8 @@ impl Severity {
     /// A single glyph for the gutter. Info and hint share the quietest mark.
     pub fn gutter(self) -> char {
         match self {
-            Severity::Error => '●',
-            Severity::Warning => '▲',
+            Severity::Error => '✖',
+            Severity::Warning => '⚠',
             Severity::Info | Severity::Hint => '·',
         }
     }

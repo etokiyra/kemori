@@ -712,13 +712,14 @@ this file, and add or change a test.
   1.2 s after the last buffer version change, skips read-only buffers and uses
   the same atomic save path and LSP notifications as `Ctrl+S`. Terminal and task
   state are deliberately not part of the journal yet.
-- **The outline is a cached view, not a second symbol store.** The sidebar
+- **The outline is a cached view, not a second symbol store.** The navigator
   renders the active provider's symbols from the same path/version cache used by
   breadcrumbs, marks the deepest symbol at or before the cursor, and only
-  recomputes when the document changes. It stays beside the tree when the
-  terminal has room (at least 96 columns), is hidden while the tree filter is
-  open, and its visibility is part of the project session. The source of truth
-  remains the provider scan; the panel never owns editing state.
+  recomputes when the document changes. It is stacked below the file tree rather
+  than given a second permanent column, so the editor keeps its width; its
+  height follows the symbol count, it is hidden while the tree filter is open,
+  and its visibility is part of the project session. The source of truth remains
+  the provider scan; the navigator never owns editing state.
 - **Navigation history is a pair of bounded stacks.** `record_jump` captures the
   active file, cursor, selection and scroll before `reveal`/`reveal_lsp`; Back
   and Forward restore that snapshot through `open_path` without recording a new
@@ -743,8 +744,28 @@ this file, and add or change a test.
 - **Motion is a toggle, not a config file.** `App::motion` (palette:
   **Toggle Animations**) freezes the scene and the busy sparkle. Zero
   configuration is preserved; reduced motion is one keypress away.
-- **Overlays are centered and cleared** with `Clear` before drawing so they are
-  readable over the editor.
+- **Overlays are pages or popovers, never one generic box.** A page fills the
+  body area and keeps the top bar and statusline visible; a popover is a compact
+  card centered or anchored in the editor area. Pages are for deliberate work
+  (help, settings, diff, project search, commit, blame, variables); popovers are
+  for quick choices (palette, quick open, prompts, launch configuration). Both
+  are cleared before drawing, clamped inside their area, and share one
+  title/footer vocabulary. This is why a large surface can no longer overwrite
+  the frame or leave a panel border showing through it.
+- **The frame is two rows, not three.** The top bar owns project and branch
+  state; the document bar is adaptive — a breadcrumb for one document, tabs for
+  several. The active path appears once, and the outline is a section in the
+  navigator rather than a second column. Navigator width, outline height, panel
+  height and panel tab are persisted with the project session.
+- **Mouse support follows the visible controls.** The wheel scrolls the viewport
+  without moving the cursor; clicking tabs, tree rows, panel tabs, the gutter,
+  the panel close button and the status position performs the obvious action;
+  dragging the navigator or panel border resizes. Hit rectangles are recorded by
+  the renderer in `app::mouse::UiHits`, so the UI and the hit-testing cannot
+  drift into two different layouts.
+- **Toasts have their own lane.** Notifications stack upward from the panel (or
+  statusline) instead of being pinned to `height - 2`, where they used to land on
+  the panel's key line.
 - **The bottom panel is one surface with per-tab state.** Problems, task output
   and debug-console messages share a single keyboard-focusable panel instead of
   separate modal views, so a jump to a reference does not destroy the output the

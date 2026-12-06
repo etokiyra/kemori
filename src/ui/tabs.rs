@@ -18,9 +18,9 @@ use crate::ui::theme;
 /// Longest a tab title may grow before it is clipped with an ellipsis.
 const MAX_TITLE: usize = 20;
 
-pub fn render(frame: &mut Frame, area: Rect, editor: &Editor) {
+pub fn render(frame: &mut Frame, area: Rect, editor: &Editor) -> Vec<(Rect, usize)> {
     if editor.documents.is_empty() || area.height == 0 {
-        return;
+        return Vec::new();
     }
     let active = editor.active_index();
     let labels = tab_labels(editor);
@@ -61,20 +61,26 @@ pub fn render(frame: &mut Frame, area: Rect, editor: &Editor) {
     };
 
     let mut spans: Vec<Span> = Vec::new();
+    let mut hits: Vec<(Rect, usize)> = Vec::new();
+    let mut x = area.x;
     if more_left {
         spans.push(Span::styled("‹ ", theme::dim()));
+        x = x.saturating_add(2);
     } else {
         spans.push(Span::raw(" "));
+        x = x.saturating_add(1);
     }
 
     for (offset, label) in labels[first..=last].iter().enumerate() {
         let index = first + offset;
         let is_active = index == active;
+        let start = x;
         spans.push(if is_active {
             Span::styled("▏", theme::accent())
         } else {
             Span::raw(" ")
         });
+        x = x.saturating_add(1);
 
         let style = if is_active {
             theme::pill(theme::menu_selected_bg(), theme::text_bright())
@@ -82,6 +88,7 @@ pub fn render(frame: &mut Frame, area: Rect, editor: &Editor) {
             theme::muted()
         };
         spans.push(Span::styled(format!(" {label} "), style));
+        x = x.saturating_add(1 + label.chars().count() as u16 + 1);
 
         if editor.documents[index].is_dirty() {
             let dot = if is_active {
@@ -90,11 +97,22 @@ pub fn render(frame: &mut Frame, area: Rect, editor: &Editor) {
                 theme::star()
             };
             spans.push(Span::styled("●", dot));
+            x = x.saturating_add(1);
         }
 
         if index < last {
             spans.push(Span::styled(" │ ", theme::dim()));
+            x = x.saturating_add(3);
         }
+        hits.push((
+            Rect {
+                x: start,
+                y: area.y,
+                width: x.saturating_sub(start),
+                height: 1,
+            },
+            index,
+        ));
     }
 
     if more_right {
@@ -102,6 +120,7 @@ pub fn render(frame: &mut Frame, area: Rect, editor: &Editor) {
     }
 
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
+    hits
 }
 
 fn tab_width(label: &str, dirty: bool, has_separator: bool) -> usize {

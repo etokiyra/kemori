@@ -66,13 +66,11 @@ pub fn render(frame: &mut Frame, area: Rect, entries: &[OutlineEntry]) {
 }
 
 fn header(count: usize, width: u16) -> Line<'static> {
-    let title = format!("outline {count}");
-    let used = 2 + "✦ ".chars().count() + title.chars().count();
+    let title = format!(" outline {count} ");
+    let used = title.chars().count();
     let rule = "─".repeat((width as usize).saturating_sub(1 + used).max(1));
     Line::from(vec![
-        Span::styled(" ", theme::text()),
-        Span::styled("✦", theme::star()),
-        Span::styled(format!(" {title} "), theme::muted()),
+        Span::styled(title, theme::muted()),
         Span::styled(rule, theme::dim()),
     ])
 }

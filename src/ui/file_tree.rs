@@ -14,16 +14,23 @@ use ratatui::widgets::Paragraph;
 use crate::app::overlay::TreeFilter;
 use crate::git::{GitFileStatus, GitInfo};
 use crate::project::file_tree::{FileTree, VisibleEntry};
-use crate::ui::{art, theme};
+use crate::ui::{art, scroll, theme};
 
-pub fn render(frame: &mut Frame, area: Rect, tree: &FileTree, git: &GitInfo, focused: bool) {
-    let Some(list) = draw_chrome(frame, area, focused, files_header(focused, area.width)) else {
-        return;
-    };
+pub(crate) fn render(
+    frame: &mut Frame,
+    area: Rect,
+    tree: &FileTree,
+    git: &GitInfo,
+    focused: bool,
+) -> Option<crate::app::mouse::TreeHit> {
+    let list = draw_chrome(frame, area, focused, files_header(focused, area.width))?;
 
     if tree.is_empty() {
         render_empty(frame, list);
-        return;
+        return Some(crate::app::mouse::TreeHit {
+            rect: list,
+            start: 0,
+        });
     }
 
     let entries = tree.entries();
@@ -33,13 +40,16 @@ pub fn render(frame: &mut Frame, area: Rect, tree: &FileTree, git: &GitInfo, foc
     } else {
         0
     };
+    let width = scroll::content_width(list, entries.len(), height);
 
     let mut lines: Vec<Line> = Vec::new();
     for (index, entry) in entries.iter().enumerate().skip(start).take(height) {
-        lines.push(entry_line(index == tree.selected, entry, list.width, git));
+        lines.push(entry_line(index == tree.selected, entry, width, git));
     }
 
-    frame.render_widget(Paragraph::new(Text::from(lines)), list);
+    frame.render_widget(Paragraph::new(Text::from(lines)), Rect { width, ..list });
+    scroll::vertical(frame, list, start, entries.len(), height);
+    Some(crate::app::mouse::TreeHit { rect: list, start })
 }
 
 /// Render the inline file filter.
@@ -62,6 +72,7 @@ pub fn render_filter(frame: &mut Frame, area: Rect, filter: &TreeFilter, focused
     } else {
         0
     };
+    let width = scroll::content_width(list, filter.matches.len(), height);
 
     let mut lines: Vec<Line> = Vec::new();
     for (index, path) in filter.matches.iter().enumerate().skip(start).take(height) {
@@ -88,13 +99,11 @@ pub fn render_filter(frame: &mut Frame, area: Rect, filter: &TreeFilter, focused
         ];
         let prefix_used: usize = prefix.iter().map(|s| s.content.chars().count()).sum();
 
-        let name_budget = (list.width as usize).saturating_sub(prefix_used + 1);
+        let name_budget = (width as usize).saturating_sub(prefix_used + 1);
         let name = truncate(&name, name_budget);
         let used = prefix_used + name.chars().count();
 
-        let detail_budget = (list.width as usize)
-            .saturating_sub(used + 2)
-            .saturating_sub(1);
+        let detail_budget = (width as usize).saturating_sub(used + 2).saturating_sub(1);
         let detail = truncate(&detail, detail_budget);
 
         let mut spans = prefix;
@@ -111,7 +120,8 @@ pub fn render_filter(frame: &mut Frame, area: Rect, filter: &TreeFilter, focused
         lines.push(line);
     }
 
-    frame.render_widget(Paragraph::new(Text::from(lines)), list);
+    frame.render_widget(Paragraph::new(Text::from(lines)), Rect { width, ..list });
+    scroll::vertical(frame, list, start, filter.matches.len(), height);
 }
 
 /// Draw the separator rule and header, returning the list rectangle.
@@ -159,16 +169,14 @@ fn draw_chrome(
 }
 
 fn files_header(focused: bool, width: u16) -> Line<'static> {
-    let (star_style, title_style) = if focused {
-        (theme::star(), theme::accent_bold())
+    let title_style = if focused {
+        theme::accent_bold()
     } else {
-        (theme::dim(), theme::muted())
+        theme::muted()
     };
-    let used = 2 + "✦ files".chars().count();
+    let used = " files ".chars().count();
     let rule = "─".repeat((width as usize).saturating_sub(1 + used).max(1));
     Line::from(vec![
-        Span::styled(" ", theme::text()),
-        Span::styled("✦", star_style),
         Span::styled(" files ", title_style),
         Span::styled(rule, theme::dim()),
     ])
@@ -252,76 +260,16 @@ fn entry_line(selected: bool, entry: &VisibleEntry, width: u16, git: &GitInfo) -
 }
 
 fn render_empty(frame: &mut Frame, area: Rect) {
-    let mut lines = art::art_lines(art::CAT_ASLEEP, theme::dim());
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled("no files", theme::muted())).centered());
-
-    let block_height = lines.len() as u16;
-    let mut padded: Vec<Line> = Vec::new();
-    if area.height > block_height {
-        let top = (area.height - block_height) / 2;
-        padded.extend((0..top).map(|_| Line::from("")));
-    }
-    padded.extend(lines);
-    frame.render_widget(Paragraph::new(Text::from(padded)), area);
+    frame.render_widget(Paragraph::new(art::familiar_line("no files")), area);
 }
 
-/// A single-character icon for a file, based on its extension.
+/// A quiet bullet for a file.
 ///
-/// On a colourless terminal (`NO_COLOR`) every file keeps the neutral dot so
-/// the tree stays readable without relying on colour.
-fn file_icon(name: &str) -> &'static str {
-    if crate::ui::theme::color_depth() == crate::ui::theme::ColorDepth::None {
-        return "·";
-    }
-    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    if matches!(
-        name.to_ascii_lowercase().as_str(),
-        "dockerfile" | "containerfile"
-    ) {
-        return "D";
-    }
-    if matches!(
-        name.to_ascii_lowercase().as_str(),
-        "makefile" | "gnumakefile"
-    ) {
-        return "M";
-    }
-    if name.eq_ignore_ascii_case("CMakeLists.txt") {
-        return "C";
-    }
-    match ext.as_str() {
-        "rs" => "R",
-        "go" => "G",
-        "py" => "P",
-        "ts" | "tsx" => "T",
-        "js" | "jsx" => "J",
-        "c" | "h" => "C",
-        "cpp" | "hpp" | "cc" => "+",
-        "java" => "J",
-        "cs" => "#",
-        "php" => "P",
-        "lua" => "L",
-        "kt" | "kts" => "K",
-        "sql" => "S",
-        "rb" => "R",
-        "pl" | "pm" => "P",
-        "dart" => "D",
-        "ex" | "exs" => "E",
-        "swift" => "S",
-        "nix" => "N",
-        "html" | "htm" => "H",
-        "css" => "C",
-        "cmake" => "C",
-        "xml" | "xsd" | "xsl" | "xslt" | "svg" => "X",
-        "md" => "M",
-        "json" => "{",
-        "toml" => "T",
-        "yaml" | "yml" => "Y",
-        "sh" | "bash" => "$",
-        "asm" | "s" => "A",
-        _ => "·",
-    }
+/// The old single-letter language icons read as git status letters (`T` for
+/// TOML, `M` for Markdown, `R` for Rust) and made the tree ambiguous. The name
+/// already carries the type; the dot only gives the row a left anchor.
+fn file_icon(_name: &str) -> &'static str {
+    "·"
 }
 
 fn status_style(status: GitFileStatus) -> Style {
@@ -353,14 +301,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn file_icons_cover_known_extensions_and_fall_back() {
+    fn every_file_uses_the_same_quiet_bullet() {
         crate::ui::theme::set_color_depth(crate::ui::theme::ColorDepth::Full);
-        assert_eq!(file_icon("main.rs"), "R");
-        assert_eq!(file_icon("app.tsx"), "T");
-        assert_eq!(file_icon("Makefile"), "M");
-        assert_eq!(file_icon("Dockerfile"), "D");
-        assert_eq!(file_icon("CMakeLists.txt"), "C");
-        assert_eq!(file_icon("pom.xml"), "X");
-        assert_eq!(file_icon("unknown.zzz"), "·");
+        for name in ["main.rs", "app.tsx", "Makefile", "Dockerfile", "README.md"] {
+            assert_eq!(file_icon(name), "·");
+        }
     }
 }

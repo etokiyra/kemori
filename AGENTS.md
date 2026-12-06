@@ -58,6 +58,8 @@ Adding a language means implementing `LanguageProvider` and registering it in
   - [UI](docs/DECISIONS.md#ui) before `ui/`
   - [Project, search and git](docs/DECISIONS.md#project-search-and-git) before
     `project/`, `search.rs`, `git/`
+- **[docs/DESIGN.md](docs/DESIGN.md)** — the frame, surface types (pages,
+  popovers, toasts), responsive rules and interaction model.
 - **[docs/LIMITATIONS.md](docs/LIMITATIONS.md)** — what does not work yet.
 
 ---
@@ -75,7 +77,9 @@ Adding a language means implementing `LanguageProvider` and registering it in
   filesystem operations (tests and proven invariants are fine).
 - Comments explain *why*, not *what*. Stale comments are worse than none.
 - Public items get doc comments explaining intent.
-- UI strings use plain ASCII except intentional glyphs (`▸ ▾ │ ● ⎇ ❯ ✦ ☾`).
+- UI strings use plain ASCII except intentional glyphs
+  (`▸ ▾ │ ─ ● ⎇ ❯ ✦ ☾ ✓ ✖ ⚠ ℹ ✕ ┃ ┤`). One glyph has one meaning; see
+  [docs/DESIGN.md](docs/DESIGN.md#glyphs).
 - Measure positions in **characters**, not bytes.
 - Run external processes through `process::wait_captured` (or
   `process::wait_streaming` when live output is required); never

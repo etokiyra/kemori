@@ -248,6 +248,12 @@ Valuable, but not what defines the first impression.
 - **Descriptor-driven provisioning.** *Goal:* add a language without new
   bespoke branches. *Acceptance:* a language's tooling is declared as data; the
   editor, UI and provisioning code need no per-language changes.
+- **Interface depth.** *Goal:* finish the post-design backlog without losing the
+  two-row frame, pages/popovers and mouse model in
+  [docs/DESIGN.md](docs/DESIGN.md). *Acceptance:* a three-way merge editor,
+  per-root task/debug plans, persistent terminal sessions and user-authored
+  themes; each is reachable from the palette and keeps the frame legible on an
+  80×24 terminal.
 
 ---
 

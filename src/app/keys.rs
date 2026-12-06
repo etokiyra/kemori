@@ -279,6 +279,10 @@ impl App {
     }
 
     pub(super) fn handle_key(&mut self, key: KeyEvent) {
+        // Any keystroke returns the viewport to the cursor after a wheel scroll.
+        if self.focus == Focus::Editor && !self.editor.is_empty() {
+            self.with_doc(|doc| doc.manual_scroll = false);
+        }
         if self.fold_prefix {
             self.fold_prefix = false;
             if self.handle_fold_key(key) {

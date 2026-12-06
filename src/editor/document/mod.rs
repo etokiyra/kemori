@@ -49,6 +49,9 @@ pub struct Document {
     pub scroll_top: usize,
     /// First visible column.
     pub scroll_left: usize,
+    /// Set while the mouse wheel owns the viewport; the next key snaps the
+    /// view back to the cursor.
+    pub manual_scroll: bool,
     /// Which visual row of `scroll_top` is at the top when soft wrap is on.
     pub scroll_subline: usize,
     /// The text width soft wrap uses, in display columns. `0` disables wrapping
@@ -131,6 +134,7 @@ impl Document {
             preferred_col: None,
             scroll_top: 0,
             scroll_left: 0,
+            manual_scroll: false,
             scroll_subline: 0,
             wrap_width: 0,
             history: History::default(),

@@ -14,20 +14,37 @@ use ratatui::widgets::{Block, BorderType, Paragraph};
 use crate::app::panel::{PanelTab, ProblemEntry};
 use crate::app::{App, Focus};
 use crate::language::diagnostics::Severity;
-use crate::ui::theme;
+use crate::ui::{scroll, surface, theme};
 
 /// Draw the panel into `area`.
 pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
     if area.width == 0 || area.height == 0 {
         return;
     }
+    let (title, hits) = tab_strip(app, area);
+    let used = hits
+        .last()
+        .map_or(0, |(rect, _)| rect.x.saturating_add(rect.width) - area.x);
+    app.hits.panel_tab_hits = hits;
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(theme::border(app.focus == Focus::Panel))
-        .title(tab_strip(app))
-        .title_bottom(keys_line(app));
+        .title(title)
+        .title_bottom(keys_line(app, area.width));
     let inner = block.inner(area);
     frame.render_widget(block, area);
+    if area.width > used.saturating_add(5) {
+        let close = Rect {
+            x: area.x + area.width - 3,
+            y: area.y,
+            width: 2,
+            height: 1,
+        };
+        frame.render_widget(Paragraph::new(Span::styled("✕ ", theme::muted())), close);
+        app.hits.panel_close_hit = Some(close);
+    } else {
+        app.hits.panel_close_hit = None;
+    }
     if inner.height == 0 || inner.width == 0 {
         return;
     }
@@ -42,12 +59,15 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
 }
 
 /// The tab strip in the top border: active tab filled, the rest quiet.
-fn tab_strip(app: &App) -> Line<'static> {
+fn tab_strip(app: &App, area: Rect) -> (Line<'static>, Vec<(Rect, PanelTab)>) {
     let problem_count = app.panel_problems().len();
     let mut spans = vec![Span::raw(" ")];
+    let mut hits = Vec::new();
+    let mut x = area.x + 2;
     for (index, tab) in PanelTab::ALL.iter().enumerate() {
         if index > 0 {
             spans.push(Span::styled(" ", theme::dim()));
+            x = x.saturating_add(1);
         }
         let label = match tab {
             PanelTab::Problems => format!("{} ({problem_count})", tab.label()),
@@ -56,6 +76,7 @@ fn tab_strip(app: &App) -> Line<'static> {
             }
             _ => tab.label().to_string(),
         };
+        let width = label.chars().count() as u16 + 2;
         if *tab == app.panel.tab {
             spans.push(Span::styled(
                 format!(" {label} "),
@@ -64,58 +85,63 @@ fn tab_strip(app: &App) -> Line<'static> {
         } else {
             spans.push(Span::styled(format!(" {label} "), theme::muted()));
         }
+        hits.push((
+            Rect {
+                x,
+                y: area.y,
+                width,
+                height: 1,
+            },
+            *tab,
+        ));
+        x = x.saturating_add(width);
     }
     spans.push(Span::raw(" "));
-    Line::from(spans)
+    (Line::from(spans), hits)
 }
 
-/// Contextual keys in the bottom border.
-fn keys_line(app: &App) -> Line<'static> {
-    if app.panel.tab == PanelTab::Terminal {
-        return Line::from(vec![
-            Span::styled(" Ctrl+J editor ", theme::muted()),
-            Span::styled("·", theme::dim()),
-            Span::styled(" Ctrl+Shift+T new ", theme::muted()),
-            Span::styled("·", theme::dim()),
-            Span::styled(" Alt+1-9 session ", theme::muted()),
-            Span::styled("·", theme::dim()),
-            Span::styled(" Ctrl+Shift+C/V copy/paste ", theme::muted()),
-            Span::styled("·", theme::dim()),
-            Span::styled(" Shift+PgUp scroll ", theme::muted()),
-        ]);
-    }
-    let mut spans = vec![
-        Span::styled(" Esc editor ", theme::muted()),
-        Span::styled("·", theme::dim()),
-        Span::styled(" Tab switch ", theme::muted()),
-    ];
-    if matches!(app.panel.tab, PanelTab::Problems | PanelTab::Output) {
-        spans.push(Span::styled("·", theme::dim()));
-        spans.push(Span::styled(" Enter open ", theme::muted()));
-    }
-    if app.panel.tab == PanelTab::Debug {
-        spans.push(Span::styled("·", theme::dim()));
-        spans.push(Span::styled(" ↑↓ frame ", theme::muted()));
-        spans.push(Span::styled("·", theme::dim()));
-        spans.push(Span::styled(" Enter open ", theme::muted()));
-    }
-    if app.panel.tab == PanelTab::Problems {
-        spans.push(Span::styled("·", theme::dim()));
-        spans.push(Span::styled(" r refresh ", theme::muted()));
-    }
-    if app.panel.tab == PanelTab::Output {
-        spans.push(Span::styled("·", theme::dim()));
-        spans.push(Span::styled(" r rerun ", theme::muted()));
-        spans.push(Span::styled("·", theme::dim()));
-        spans.push(Span::styled(" x cancel ", theme::muted()));
-        spans.push(Span::styled("·", theme::dim()));
-        spans.push(Span::styled(" h history ", theme::muted()));
-    }
-    spans.push(Span::styled("·", theme::dim()));
-    spans.push(Span::styled(" c clear ", theme::muted()));
-    spans.push(Span::styled("·", theme::dim()));
-    spans.push(Span::styled(" Alt+↑↓ resize ", theme::muted()));
-    Line::from(spans)
+/// Contextual keys in the bottom border, dropped from the right when narrow.
+fn keys_line(app: &App, width: u16) -> Line<'static> {
+    let hints: &[(&str, &str)] = if app.panel.tab == PanelTab::Terminal {
+        &[
+            ("Esc", "editor"),
+            ("Ctrl+Shift+T", "new"),
+            ("Alt+1-9", "session"),
+            ("Shift+PgUp", "scroll"),
+        ]
+    } else {
+        match app.panel.tab {
+            PanelTab::Problems => &[
+                ("Esc", "editor"),
+                ("Tab", "switch"),
+                ("Enter", "open"),
+                ("r", "refresh"),
+                ("Alt+↑↓", "resize"),
+            ],
+            PanelTab::Output => &[
+                ("Esc", "editor"),
+                ("Tab", "switch"),
+                ("Enter", "open"),
+                ("r", "rerun"),
+                ("x", "cancel"),
+                ("Alt+↑↓", "resize"),
+            ],
+            PanelTab::Debug => &[
+                ("Esc", "editor"),
+                ("Tab", "switch"),
+                ("↑↓", "frame"),
+                ("Enter", "open"),
+                ("Alt+↑↓", "resize"),
+            ],
+            _ => &[
+                ("Esc", "editor"),
+                ("Tab", "switch"),
+                ("c", "clear"),
+                ("Alt+↑↓", "resize"),
+            ],
+        }
+    };
+    Line::from(surface::hint_spans(hints, width.saturating_sub(2) as usize))
 }
 
 fn render_problems(frame: &mut Frame, area: Rect, app: &App) {
@@ -153,6 +179,7 @@ fn render_problems(frame: &mut Frame, area: Rect, app: &App) {
     let visible = area.height as usize;
     let scroll = scroll_for(selected_row, rows.len(), visible);
 
+    let width = scroll::content_width(area, rows.len(), visible);
     let lines: Vec<Line> = rows
         .iter()
         .skip(scroll)
@@ -174,12 +201,13 @@ fn render_problems(frame: &mut Frame, area: Rect, app: &App) {
             }
         })
         .collect();
-    frame.render_widget(Paragraph::new(Text::from(lines)), area);
+    frame.render_widget(Paragraph::new(Text::from(lines)), Rect { width, ..area });
+    scroll::vertical(frame, area, scroll, rows.len(), visible);
 }
 
 fn problem_line(problem: &ProblemEntry) -> String {
     format!(
-        "{} {:>4}:{:<3} {}",
+        "{} {:>3}:{:<3} {}",
         problem.severity.gutter(),
         problem.position.row + 1,
         problem.position.col + 1,
@@ -239,7 +267,15 @@ fn render_output(frame: &mut Frame, area: Rect, app: &App) {
         height: area.height.saturating_sub(1),
         ..area
     };
-    frame.render_widget(Paragraph::new(Text::from(lines)), content_area);
+    let width = scroll::content_width(content_area, run.lines.len(), visible);
+    frame.render_widget(
+        Paragraph::new(Text::from(lines)),
+        Rect {
+            width,
+            ..content_area
+        },
+    );
+    scroll::vertical(frame, content_area, scroll, run.lines.len(), visible);
 }
 
 fn render_terminal(frame: &mut Frame, area: Rect, app: &mut App) {
@@ -432,22 +468,23 @@ fn render_debug_console(frame: &mut Frame, area: Rect, app: &App) {
         ..area
     };
     if active {
-        let header = Line::from(vec![
-            Span::styled(
-                format!(" Debug: {} ", app.debug.status.label()),
-                theme::accent_bold(),
-            ),
-            Span::styled("·", theme::dim()),
-            Span::styled(" F5 continue ", theme::muted()),
-            Span::styled("·", theme::dim()),
-            Span::styled(" F10 over ", theme::muted()),
-            Span::styled("·", theme::dim()),
-            Span::styled(" F11 into ", theme::muted()),
-            Span::styled("·", theme::dim()),
-            Span::styled(" Shift+F11 out ", theme::muted()),
-            Span::styled("·", theme::dim()),
-            Span::styled(" Shift+F5 stop ", theme::muted()),
-        ]);
+        let mut spans = vec![Span::styled(
+            format!(" Debug: {} ", app.debug.status.label()),
+            theme::accent_bold(),
+        )];
+        if area.width >= 80 {
+            spans.push(Span::styled("·", theme::dim()));
+            spans.push(Span::styled(" F5 continue ", theme::muted()));
+            spans.push(Span::styled("·", theme::dim()));
+            spans.push(Span::styled(" F10 over ", theme::muted()));
+            spans.push(Span::styled("·", theme::dim()));
+            spans.push(Span::styled(" F11 into ", theme::muted()));
+            spans.push(Span::styled("·", theme::dim()));
+            spans.push(Span::styled(" Shift+F11 out ", theme::muted()));
+            spans.push(Span::styled("·", theme::dim()));
+            spans.push(Span::styled(" Shift+F5 stop ", theme::muted()));
+        }
+        let header = Line::from(spans);
         frame.render_widget(Paragraph::new(header), Rect { height: 1, ..area });
     }
     if content_area.height == 0 || app.panel.debug.is_empty() {

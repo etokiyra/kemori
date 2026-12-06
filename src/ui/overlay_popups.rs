@@ -30,32 +30,8 @@ pub fn render_completion(
     let rows = state.items.len().min(MAX_ROWS);
     let height = (rows as u16 + 2).min(area.height);
 
-    let (anchor_x, anchor_y) = anchor.unwrap_or((area.x, area.y));
-    let x = anchor_x.min(area.x + area.width.saturating_sub(width));
-    let below = anchor_y.saturating_add(1);
-    let y = if below + height <= area.y + area.height {
-        below
-    } else {
-        anchor_y.saturating_sub(height).max(area.y)
-    };
-    let rect = Rect {
-        x,
-        y,
-        width,
-        height,
-    };
-
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(theme::accent())
-        .style(Style::default().bg(theme::panel_bg()))
-        .title(Line::from(vec![
-            Span::styled("✦ ", theme::star()),
-            Span::styled("complete", theme::accent_bold()),
-        ]));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
+    let surface = surface::anchored(frame, area, anchor, width, height, "completions");
+    let inner = surface.inner;
     if inner.height == 0 {
         return;
     }
@@ -93,7 +69,12 @@ pub fn render_completion(
         if selected
             && let Some(doc) = selected_doc
         {
-            spans.push(Span::styled(format!("  {doc}"), theme::dim()));
+            let used = 3 + 2 + item.label.chars().count() + 2;
+            let budget = (inner.width as usize).saturating_sub(used);
+            spans.push(Span::styled(
+                format!("  {}", truncate(doc, budget)),
+                theme::dim(),
+            ));
         }
         let mut line = Line::from(spans).style(Style::default().bg(theme::panel_bg()));
         if selected {
@@ -123,32 +104,8 @@ pub fn render_hover(frame: &mut Frame, area: Rect, hover: &HoverState, anchor: O
     let rows = hover.body.len().max(1);
     let height = ((rows + 2) as u16).min(area.height);
 
-    let (anchor_x, anchor_y) = anchor.unwrap_or((area.x, area.y));
-    let x = anchor_x.min(area.x + area.width.saturating_sub(width));
-    let below = anchor_y.saturating_add(1);
-    let y = if below + height <= area.y + area.height {
-        below
-    } else {
-        anchor_y.saturating_sub(height).max(area.y)
-    };
-    let rect = Rect {
-        x,
-        y,
-        width,
-        height,
-    };
-
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(theme::accent())
-        .style(Style::default().bg(theme::panel_bg()))
-        .title(Line::from(vec![
-            Span::styled("✦ ", theme::star()),
-            Span::styled(hover.title.clone(), theme::accent_bold()),
-        ]));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
+    let surface = surface::anchored(frame, area, anchor, width, height, &hover.title);
+    let inner = surface.inner;
     if inner.height == 0 {
         return;
     }

@@ -35,7 +35,7 @@ impl App {
         if saved > 0 {
             self.request_git_refresh();
             self.quit_armed = false;
-            self.set_status(format!("Saved {saved} file(s)"));
+            self.set_status(format!("Saved {}", plural(saved, "file", "files")));
         } else {
             self.set_status("Nothing to save");
         }

@@ -7,8 +7,8 @@ use ratatui::widgets::Paragraph;
 
 use crate::ui::theme;
 
-/// Render workspace path components and the enclosing symbol.
-pub fn render(frame: &mut Frame, area: Rect, crumbs: &[String]) {
+/// Render workspace path components, the enclosing symbol and an unsaved mark.
+pub fn render(frame: &mut Frame, area: Rect, crumbs: &[String], dirty: bool) {
     if area.height == 0 || area.width == 0 {
         return;
     }
@@ -24,6 +24,9 @@ pub fn render(frame: &mut Frame, area: Rect, crumbs: &[String]) {
             theme::muted()
         };
         spans.push(Span::styled(crumb.clone(), style));
+    }
+    if dirty {
+        spans.push(Span::styled(" ●", theme::star()));
     }
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }

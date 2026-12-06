@@ -2,75 +2,70 @@ pub fn render_replace_preview(frame: &mut Frame, area: Rect, preview: &ReplacePr
     if area.width == 0 || area.height == 0 {
         return;
     }
-    let width = ((area.width as u32 * 4 / 5) as u16)
-        .clamp(40, 140)
-        .min(area.width.max(1));
-    let height = area.height.saturating_sub(2).max(3).min(area.height);
-    let rect = centered(area, width, height);
-
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(theme::accent())
-        .style(Style::default().bg(theme::panel_bg()))
-        .title(Line::from(vec![
-            Span::styled("✦ ", theme::star()),
-            Span::styled(preview.title.clone(), theme::accent_bold()),
-            Span::styled(" ✦", theme::star()),
-        ]));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
-    if inner.height == 0 {
+    let surface = surface::page(frame, area, &preview.title);
+    let inner = surface.inner;
+    if inner.height < 3 {
         return;
     }
+    let on_panel = Style::default().bg(theme::panel_bg());
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(1)])
+        .split(inner);
 
-    // Each row needs two lines: the old text and the replacement.
-    let visible = (inner.height as usize).saturating_sub(1).max(1) / 2;
+    let visible = (chunks[0].height as usize).saturating_sub(1).max(1) / 2;
     let max_scroll = preview.rows.len().saturating_sub(visible);
     let scroll = preview.scroll.min(max_scroll);
+    let width = scroll::content_width(chunks[0], preview.rows.len(), visible);
     let mut lines: Vec<Line> = Vec::new();
     for row in preview.rows.iter().skip(scroll).take(visible) {
         lines.push(Line::from(vec![
-            Span::styled(format!(" {:>5}  - ", row.line), theme::error_color()),
-            Span::styled(row.before.clone(), theme::error_color()),
+            Span::styled(format!(" {:>5}  - ", row.line), theme::error()),
+            Span::styled(row.before.clone(), theme::error()),
         ]));
         lines.push(Line::from(vec![
-            Span::styled("        + ", theme::success_color()),
-            Span::styled(row.after.clone(), theme::success_color()),
+            Span::styled("        + ", theme::success()),
+            Span::styled(row.after.clone(), theme::success()),
         ]));
     }
-    let content_area = Rect {
-        height: inner.height.saturating_sub(1),
-        ..inner
-    };
     frame.render_widget(
-        Paragraph::new(Text::from(lines)).style(Style::default().bg(theme::panel_bg())),
-        content_area,
+        Paragraph::new(Text::from(lines)).style(on_panel),
+        Rect { width, ..chunks[0] },
     );
+    scroll::vertical(frame, chunks[0], scroll, preview.rows.len(), visible);
 
-    let footer = Line::from(vec![
-        Span::styled(" ↑↓ scroll ", theme::muted()),
-        Span::styled("·", theme::dim()),
-        Span::styled(" Enter/a replace all ", theme::muted()),
-        Span::styled("·", theme::dim()),
-        Span::styled(" Esc cancel ", theme::muted()),
-        Span::styled("·", theme::dim()),
-        Span::styled(
-            format!(
-                " {} match(es) in {} line(s) ",
-                preview.matches,
-                preview.rows.len()
-            ),
-            theme::muted(),
-        ),
-    ]);
-    let footer_area = Rect {
-        y: inner.y + inner.height.saturating_sub(1),
-        height: 1,
-        ..inner
+    let matches = if preview.matches == 1 {
+        "1 match".to_string()
+    } else {
+        format!("{} matches", preview.matches)
     };
-    frame.render_widget(
-        Paragraph::new(footer).style(Style::default().bg(theme::panel_bg())),
-        footer_area,
+    let rows = if preview.rows.len() == 1 {
+        "1 line".to_string()
+    } else {
+        format!("{} lines", preview.rows.len())
+    };
+    surface::footer(
+        frame,
+        chunks[1],
+        &[
+            ("↑↓", "scroll"),
+            ("Enter", "replace all"),
+            ("Esc", "cancel"),
+        ],
     );
+    let label = format!(" {matches} in {rows} ");
+    if label.chars().count() + 1 < chunks[1].width as usize {
+        frame.render_widget(
+            Paragraph::new(Span::styled(
+                label.clone(),
+                theme::muted().bg(theme::panel_bg()),
+            )),
+            Rect {
+                x: chunks[1].x + chunks[1].width - label.chars().count() as u16 - 1,
+                y: chunks[1].y,
+                width: label.chars().count() as u16 + 1,
+                height: 1,
+            },
+        );
+    }
 }

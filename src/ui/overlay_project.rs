@@ -15,7 +15,7 @@ pub fn render_new_project(frame: &mut Frame, area: Rect, flow: &NewProject) {
             let rows = directory_rows(&flow.browser.entries);
             let visible = rows.len().min(14);
             let height = (visible as u16 + 4).min(area.height);
-            let title = panel_title("New Project  ·  1 of 3  choose a folder");
+            let title = panel_title("New Project · 1 of 3 · choose a folder");
             let inner = draw_panel(frame, area, title, width, height);
             if inner.height < 4 {
                 return;
@@ -51,7 +51,7 @@ pub fn render_new_project(frame: &mut Frame, area: Rect, flow: &NewProject) {
         }
         NewProjectStep::Name => {
             let height = 7.min(area.height);
-            let title = panel_title("New Project  ·  2 of 3  name it");
+            let title = panel_title("New Project · 2 of 3 · name it");
             let inner = draw_panel(frame, area, title, width, height);
             if inner.height == 0 {
                 return;
@@ -121,7 +121,7 @@ pub fn render_new_project(frame: &mut Frame, area: Rect, flow: &NewProject) {
                 .collect();
             let visible = rows.len();
             let height = (visible as u16 + 5).min(area.height);
-            let title = panel_title("New Project  ·  3 of 3  language");
+            let title = panel_title("New Project · 3 of 3 · language");
             let inner = draw_panel(frame, area, title, width, height);
             if inner.height < 4 {
                 return;

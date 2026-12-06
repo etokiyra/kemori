@@ -157,9 +157,9 @@ impl ProjectSearchState {
         self.status = Some(match self.results.is_empty() {
             true => "No matches".to_string(),
             false => format!(
-                "{} match(es) in {} file(s)",
-                self.results.len(),
-                self.file_count()
+                "{} in {}",
+                plural(self.results.len(), "match", "matches"),
+                plural(self.file_count(), "file", "files")
             ),
         });
     }
@@ -421,11 +421,16 @@ impl App {
                         "No matches in project".to_string()
                     } else if count >= crate::search::SEARCH_LIMIT {
                         format!(
-                            "{}+ match(es) in {files} file(s); narrow the query or filters",
-                            crate::search::SEARCH_LIMIT
+                            "{}+ matches in {}; narrow the query or filters",
+                            crate::search::SEARCH_LIMIT,
+                            plural(files, "file", "files")
                         )
                     } else {
-                        format!("{count} match(es) in {files} file(s)")
+                        format!(
+                            "{} in {}",
+                            plural(count, "match", "matches"),
+                            plural(files, "file", "files")
+                        )
                     });
                 }
                 Err(message) => {
@@ -462,17 +467,21 @@ impl App {
                 let skipped = outcome.skipped.len();
                 let errors = outcome.errors.len();
                 let mut message = format!(
-                    "Replaced {} occurrence(s) in {} file(s)",
-                    outcome.replacements, outcome.files_changed
+                    "Replaced {} in {}",
+                    plural(outcome.replacements, "occurrence", "occurrences"),
+                    plural(outcome.files_changed, "file", "files")
                 );
                 if let Some(names) = file_names(&outcome.changed) {
                     message.push_str(&format!(": {names}"));
                 }
                 if skipped > 0 {
-                    message.push_str(&format!("; skipped {skipped} unsaved file(s)"));
+                    message.push_str(&format!(
+                        "; skipped {} unsaved",
+                        plural(skipped, "file", "files")
+                    ));
                 }
                 if errors > 0 {
-                    message.push_str(&format!("; {errors} file(s) failed"));
+                    message.push_str(&format!("; {} failed", plural(errors, "file", "files")));
                 }
                 // Reload open clean buffers immediately rather than waiting for
                 // the next external-change poll. A dirty buffer was skipped by

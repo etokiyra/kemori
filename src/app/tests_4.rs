@@ -263,10 +263,10 @@ fn mouse_click_and_drag_map_to_editor_positions() {
     app.editor_body_rect = Some(ratatui::layout::Rect::new(0, 0, 80, 20));
     app.show_line_numbers = true;
 
-    // Gutter is one digit plus two columns; screen row 1 is document line 0.
+    // Gutter is one marker column, a gap, one digit and a space.
     let down = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
-        column: 5,
+        column: 6,
         row: 2,
         modifiers: KeyModifiers::NONE,
     };

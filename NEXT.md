@@ -1,10 +1,40 @@
 # NEXT — the working plan for turning Kemori into a full IDE
 
-**Status snapshot:** 2026-12-03, version 3.4.1 patch.
-**Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (1064 library tests, 56 render tests, 4 CLI tests, 4 deterministic fuzz properties and 3 theme/keymap checks, plus tooling suites with ignored live tests). `sh scripts/perf.sh` passes the four release-mode performance budgets and `sh scripts/fuzz.sh` passes the deep provider/regex corpus. `sh scripts/live-debug.sh` passes native C, Python, Go and JS/TS live sessions (the other adapters skip), and `cargo test --test optional_servers -- --ignored` passes 32 tests with `clangd` live for handshake, completion and diagnostics while unprovisioned servers skip. The provisioned `docker-langserver`, `neocmakelsp`, `lemminx`, `protols`, `nomicfoundation-solidity-language-server`, `zls`, `terraform-ls`, `clojure-lsp`, `elp`, `vue-language-server` and `svelte-language-server` completed live LSP handshakes on Linux glibc x86_64, `cmake-format` formatted a snapshot through stdin, `xmllint --format`, `zig fmt --stdin`, `terraform fmt -`, `scalafmt 3.11.5 --stdin`, `fourmolu 0.21.0.0 --stdin-input-file`, `cljfmt fix -q -` and `efmt -` were checked the same way, Prettier formatted GraphQL, Solidity, Vue SFCs and Svelte components through managed Node.js, and `clang-format` formatted a `.proto` snapshot. R's `languageserver` is wired but not live-verified (no R runtime on the audit host), Metals is wired for discovery but not live-verified (no JVM/Coursier stack on the audit host), HLS is wired for discovery but not live-verified (no GHC/Cabal/Stack toolchain on the audit host), and Julia's LanguageServer.jl/`jlfmt` are wired for discovery but not live-verified (no Julia runtime on the audit host).
+**Status snapshot:** 2026-12-06, post-3.4.1 interface design pass.
+**Verification at the time of writing:** `cargo check --all-targets`, `cargo clippy --all-targets` clean; `cargo test` green (1070 library tests, 62 render tests, 4 CLI tests, 4 deterministic fuzz properties and 3 theme/keymap checks, plus tooling suites with ignored live tests). `sh scripts/perf.sh` passes the four release-mode performance budgets and `sh scripts/fuzz.sh` passes the deep provider/regex corpus. `sh scripts/live-debug.sh` passes native C, Python, Go and JS/TS live sessions (the other adapters skip), and `cargo test --test optional_servers -- --ignored` passes 32 tests with `clangd` live for handshake, completion and diagnostics while unprovisioned servers skip. The provisioned `docker-langserver`, `neocmakelsp`, `lemminx`, `protols`, `nomicfoundation-solidity-language-server`, `zls`, `terraform-ls`, `clojure-lsp`, `elp`, `vue-language-server` and `svelte-language-server` completed live LSP handshakes on Linux glibc x86_64, `cmake-format` formatted a snapshot through stdin, `xmllint --format`, `zig fmt --stdin`, `terraform fmt -`, `scalafmt 3.11.5 --stdin`, `fourmolu 0.21.0.0 --stdin-input-file`, `cljfmt fix -q -` and `efmt -` were checked the same way, Prettier formatted GraphQL, Solidity, Vue SFCs and Svelte components through managed Node.js, and `clang-format` formatted a `.proto` snapshot. R's `languageserver` is wired but not live-verified (no R runtime on the audit host), Metals is wired for discovery but not live-verified (no JVM/Coursier stack on the audit host), HLS is wired for discovery but not live-verified (no GHC/Cabal/Stack toolchain on the audit host), and Julia's LanguageServer.jl/`jlfmt` are wired for discovery but not live-verified (no Julia runtime on the audit host).
 **Release status:** `v3.4.1` is published on crates.io, docs.rs and GitHub as the macOS CI fix for the 3.4.0 full-IDE polish release. Both releases include four prebuilt tarballs, `.deb`/`.rpm` assets and verified checksums. AUR publication is still blocked by account registration.
 
-### What this session completed
+### Interface design pass (2026-12-06)
+
+The full design rationale and invariants now live in
+[docs/DESIGN.md](docs/DESIGN.md).
+
+- **Two-row frame.** Top bar for project/branch/diagnostics/background work and
+  an adaptive document bar (breadcrumb for one file, tabs for several). The
+  active path appears once.
+- **One navigator column.** Files and the outline share a resizable column; the
+  outline height follows the symbol count. Navigator width, outline height,
+  panel height and panel tab persist in the project session.
+- **Pages vs popovers.** Help, Settings, Diff, Project Search, Commit, Blame,
+  Replace Preview and Variables are full body pages that keep the top bar and
+  statusline; palette, prompts, quick open, launch config and hover/completion
+  are popovers over the editor. No surface overwrites the frame.
+- **Searchable Settings and Help** with filter rows, scrollbars, responsive
+  footers, aligned values, `[x]` toggles and selected-row descriptions.
+- **Diff review page** without raw `---`/`+++` noise, with hunk position and
+  staging keys.
+- **Toast lane** above the panel or statusline.
+- **Mouse support**: wheel scrolls the viewport without moving the cursor; tabs,
+  tree rows, panel tabs, panel close, gutter and status position are clickable;
+  navigator and panel borders drag-resize.
+- **Visual cleanup**: neutral file bullets instead of ambiguous letter icons,
+  `✖`/`⚠` diagnostics, gutter marker spacing, no decorative title stars,
+  consistent welcome metadata and responsive welcome hints.
+- **Tests**: page/frame invariants, toast placement, narrow palette, Settings
+  and Help filters, mouse tab/panel/gutter/status/close actions, and wheel
+  scrolling.
+
+### Earlier session
 
 - **Launch configuration editor and docked debug panels.** A per-project form
   edits program, arguments, working directory and environment (persisted in the

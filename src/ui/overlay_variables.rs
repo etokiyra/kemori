@@ -1,43 +1,38 @@
-// The debugger's expandable variables overlay.
+// The debugger's expandable variables page.
 
 /// Render the scope/variable tree with its selected row highlighted.
 pub fn render_variables(frame: &mut Frame, area: Rect, tree: &VariableTree) {
-    let width = ((area.width as u32 * 3 / 5) as u16).clamp(40, area.width.max(1));
-    let height = area.height.saturating_sub(2).clamp(8, 22).min(area.height);
-    let inner = draw_panel(frame, area, panel_title("Variables"), width, height);
+    let surface = surface::page(frame, area, "Variables");
+    let inner = surface.inner;
     if inner.height < 3 {
         return;
     }
+    let on_panel = Style::default().bg(theme::panel_bg());
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(1),
-            Constraint::Min(1),
-            Constraint::Length(1),
-        ])
+        .constraints([Constraint::Min(1), Constraint::Length(1)])
         .split(inner);
-    render_divider(frame, chunks[0]);
 
-    let on_panel = Style::default().bg(theme::panel_bg());
     if tree.visible().is_empty() {
         frame.render_widget(
             Paragraph::new(Text::from(vec![
-                Line::from(Span::styled("  no variables yet", theme::muted())),
+                Line::from(Span::styled(" no variables yet", theme::muted())),
                 Line::from(Span::styled(
-                    "  stop at a breakpoint to inspect scopes",
+                    " stop at a breakpoint to inspect scopes",
                     theme::dim(),
                 )),
             ]))
             .style(on_panel),
-            chunks[1],
+            chunks[0],
         );
     } else {
-        let rows = chunks[1].height as usize;
+        let rows = chunks[0].height as usize;
         let start = if tree.selected >= rows {
             tree.selected + 1 - rows
         } else {
             0
         };
+        let width = scroll::content_width(chunks[0], tree.visible().len(), rows);
         let mut lines = Vec::with_capacity(rows);
         for (row, &index) in tree.visible().iter().enumerate().skip(start).take(rows) {
             let Some(entry) = tree.entry(index) else {
@@ -88,13 +83,22 @@ pub fn render_variables(frame: &mut Frame, area: Rect, tree: &VariableTree) {
             }
             lines.push(line);
         }
-        frame.render_widget(Paragraph::new(Text::from(lines)).style(on_panel), chunks[1]);
+        frame.render_widget(
+            Paragraph::new(Text::from(lines)).style(on_panel),
+            Rect { width, ..chunks[0] },
+        );
+        scroll::vertical(frame, chunks[0], start, tree.visible().len(), rows);
     }
 
-    render_footer(
+    surface::footer(
         frame,
-        chunks[2],
-        "↑↓ move · → expand · ← collapse · c copy · r refresh · Esc close",
-        false,
+        chunks[1],
+        &[
+            ("↑↓", "move"),
+            ("→", "expand"),
+            ("←", "collapse"),
+            ("c", "copy"),
+            ("Esc", "close"),
+        ],
     );
 }

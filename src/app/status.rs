@@ -10,6 +10,20 @@ pub struct Status {
     expires_at: Option<Instant>,
 }
 
+/// The state of the language-server connection, for the top bar and setup.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum LspStatus {
+    /// No server is running (and none is expected).
+    #[default]
+    Offline,
+    /// A server was started and the handshake is in progress.
+    Starting,
+    /// The server is initialized and serving features.
+    Ready,
+    /// A server could not be started or exited.
+    Failed(String),
+}
+
 /// The tone of a notification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToastKind {

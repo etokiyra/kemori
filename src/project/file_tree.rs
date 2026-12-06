@@ -142,6 +142,13 @@ impl FileTree {
         self.refresh();
     }
 
+    /// Select a visible row by index, clamped to the list.
+    pub fn select_index(&mut self, index: usize) {
+        if !self.visible.is_empty() {
+            self.selected = index.min(self.visible.len() - 1);
+        }
+    }
+
     pub fn select_up(&mut self) {
         if self.selected > 0 {
             self.selected -= 1;

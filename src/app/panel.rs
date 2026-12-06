@@ -16,7 +16,7 @@ pub const PANEL_MIN_HEIGHT: u16 = 4;
 /// The largest the panel may grow, so the editor always keeps usable space.
 pub const PANEL_MAX_HEIGHT: u16 = 30;
 /// The default height when the panel first opens.
-const PANEL_DEFAULT_HEIGHT: u16 = 10;
+const PANEL_DEFAULT_HEIGHT: u16 = 8;
 /// One resize step, in rows.
 const PANEL_RESIZE_STEP: u16 = 2;
 /// A page of output or problems.
@@ -47,6 +47,19 @@ impl PanelTab {
         PanelTab::Debug,
         PanelTab::DebugConsole,
     ];
+
+    /// The tab at `index`, clamped to the last tab.
+    pub fn from_index(index: usize) -> Self {
+        Self::ALL[index.min(Self::ALL.len() - 1)]
+    }
+
+    /// This tab's position in [`PanelTab::ALL`].
+    pub fn index(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|tab| *tab == self)
+            .unwrap_or_default()
+    }
 
     /// The label shown in the panel's tab strip.
     pub fn label(self) -> &'static str {

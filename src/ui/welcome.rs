@@ -62,11 +62,11 @@ fn compose(area: Rect, app: &App) -> Vec<Line<'static>> {
     ];
 
     // Footer: navigation hint and (when there is room) the project context.
-    let hint = if width >= 52 {
+    let hint = if width >= 58 {
         "↑↓ choose  ·  Enter open  ·  v scene  ·  Ctrl+Shift+P"
-    } else if width >= 44 {
+    } else if width >= 50 {
         "↑↓ choose  ·  Enter open  ·  Ctrl+Shift+P commands"
-    } else if width >= 32 {
+    } else if width >= 30 {
         "↑↓ choose  ·  Enter open"
     } else {
         "↑↓ · Enter"
@@ -74,7 +74,7 @@ fn compose(area: Rect, app: &App) -> Vec<Line<'static>> {
     let mut footer: Vec<Line<'static>> =
         vec![Line::from(Span::styled(hint, theme::dim())).centered()];
     if show_context {
-        footer.push(context_line(app));
+        footer.push(context_line(app, width));
     }
 
     // Optional art blocks, added in priority order while the menu still fits.
@@ -180,14 +180,33 @@ fn center_vertically(mut lines: Vec<Line<'static>>, height: usize) -> Vec<Line<'
     lines
 }
 
-fn context_line(app: &App) -> Line<'static> {
+fn context_line(app: &App, width: usize) -> Line<'static> {
+    let path = compact_path(app.workspace.root());
+    let label = app
+        .workspace
+        .root()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("project")
+        .to_string();
+    let budget = width.saturating_sub(label.chars().count() + 8);
     Line::from(vec![
         Span::styled("☾  ", theme::accent()),
-        Span::styled(app.workspace.project.label().to_string(), theme::soft()),
+        Span::styled(label, theme::soft()),
         Span::styled("  ·  ", theme::dim()),
-        Span::styled(app.workspace.root().display().to_string(), theme::muted()),
+        Span::styled(truncate(&path, budget.max(8)), theme::muted()),
     ])
     .centered()
+}
+
+/// Use `~` for the home directory and keep the deepest part of long paths.
+fn compact_path(path: &std::path::Path) -> String {
+    if let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from)
+        && let Ok(relative) = path.strip_prefix(&home)
+    {
+        return format!("~/{}", relative.display());
+    }
+    path.display().to_string()
 }
 
 fn truncate(text: &str, max: usize) -> String {

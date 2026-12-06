@@ -264,7 +264,28 @@ impl App {
                 },
             },
             Overlay::Help(help) => match key.code {
-                KeyCode::Esc => Outcome::Close,
+                KeyCode::Esc => {
+                    if help.query.is_empty() {
+                        Outcome::Close
+                    } else {
+                        help.query.clear();
+                        help.scroll = 0;
+                        Outcome::Nothing
+                    }
+                }
+                KeyCode::Backspace => {
+                    help.query.pop();
+                    help.scroll = 0;
+                    Outcome::Nothing
+                }
+                KeyCode::Char(character)
+                    if !key.modifiers.contains(KeyModifiers::CONTROL)
+                        && !key.modifiers.contains(KeyModifiers::ALT) =>
+                {
+                    help.query.push(character);
+                    help.scroll = 0;
+                    Outcome::Nothing
+                }
                 KeyCode::Up => {
                     help.scroll = help.scroll.saturating_sub(1);
                     Outcome::Nothing

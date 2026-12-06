@@ -1,13 +1,13 @@
-//! The Kemori header: identity plus a breadcrumb, no boring rule.
+//! The top bar: identity, project, branch, diagnostics and background work.
 //!
-//! `  ✦ kemori  ·  Rust  ·  src/main.rs ●`
+//! `  ✦ kemori  ·  kemori  ·  ⎇ main  ·  ✖ 2  ⚠ 5          ⟳ rust-analyzer`
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use crate::app::App;
+use crate::app::{App, LspStatus};
 use crate::ui::{art, theme};
 
 pub fn render(frame: &mut Frame, area: Rect, app: &App) {
@@ -15,53 +15,77 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
         return;
     }
 
+    let project = app
+        .workspace
+        .root()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("project");
     let mut spans = vec![
         Span::styled(" ✦ ", theme::star()),
         Span::styled("kemori", theme::accent_bold()),
-        Span::styled("  ", theme::dim()),
-        Span::styled("·", theme::dim()),
-        Span::styled("  ", theme::dim()),
-        Span::styled(app.workspace.project.label().to_string(), theme::soft()),
+        Span::styled("  ·  ", theme::dim()),
+        Span::styled(project.to_string(), theme::soft()),
     ];
 
-    if let Some(doc) = app.editor.active_document() {
-        spans.push(Span::styled("  ·  ", theme::dim()));
+    if app.workspace.roots().len() > 1 {
         spans.push(Span::styled(
-            relative_path(app, doc.buffer.path.as_deref()),
-            theme::bright(),
+            format!(" +{}", app.workspace.roots().len() - 1),
+            theme::dim(),
         ));
-        if doc.is_dirty() {
-            spans.push(Span::styled(" ●", theme::star()));
+    }
+
+    if app.workspace.git.available
+        && let Some(branch) = app.workspace.git.branch_label()
+    {
+        spans.push(Span::styled("  ·  ", theme::dim()));
+        spans.push(Span::styled(format!("⎇ {branch}"), theme::accent()));
+        let changed = app.workspace.git.files.len();
+        if changed > 0 {
+            spans.push(Span::styled(format!(" {changed}±"), theme::warn()));
+        }
+    }
+
+    if let Some(document) = app.editor.active_document() {
+        let (errors, warnings) = document.diagnostic_counts();
+        if errors > 0 {
+            spans.push(Span::styled("  ·  ", theme::dim()));
+            spans.push(Span::styled(format!("✖ {errors}"), theme::error()));
+        }
+        if warnings > 0 {
+            spans.push(Span::styled("  ·  ", theme::dim()));
+            spans.push(Span::styled(format!("⚠ {warnings}"), theme::warn()));
         }
     }
 
     let left_width: usize = spans.iter().map(|span| span.content.chars().count()).sum();
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
 
-    // A quiet mark on the right for balance, only when it will not collide.
-    let right = if app.editor.len() > 1 {
-        format!("{} open  {}", app.editor.len(), art::SPARK)
+    let right = if let Some(label) = app.busy() {
+        Some((
+            format!("{} {label} ", art::spinner(app.anim_phase)),
+            theme::accent(),
+        ))
+    } else if app.lsp_status() == LspStatus::Ready {
+        Some(("lsp ready ".to_string(), theme::success()))
+    } else if app.lsp_status() == LspStatus::Starting {
+        Some(("lsp… ".to_string(), theme::muted()))
     } else {
-        format!("{}  {}  {}", art::SPARK, art::DOT, art::SPARK)
+        None
     };
-    let right_width = right.chars().count();
-    if (area.width as usize) > left_width + right_width + 3 {
-        let rect = Rect {
-            x: area.x + area.width - right_width as u16 - 1,
-            y: area.y,
-            width: right_width as u16 + 1,
-            height: 1,
-        };
-        frame.render_widget(Paragraph::new(Span::styled(right, theme::dim())), rect);
-    }
-}
 
-fn relative_path(app: &App, path: Option<&std::path::Path>) -> String {
-    let Some(path) = path else {
-        return "Untitled".to_string();
-    };
-    path.strip_prefix(app.workspace.root())
-        .unwrap_or(path)
-        .display()
-        .to_string()
+    if let Some((text, style)) = right {
+        let width = text.chars().count();
+        if (area.width as usize) > left_width + width + 3 {
+            frame.render_widget(
+                Paragraph::new(Span::styled(text, style)),
+                Rect {
+                    x: area.x + area.width - width as u16 - 1,
+                    y: area.y,
+                    width: width as u16 + 1,
+                    height: 1,
+                },
+            );
+        }
+    }
 }

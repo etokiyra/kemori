@@ -1,7 +1,8 @@
 //! The Kemori statusline.
 //!
-//! A solid panel strip with a language pill, git state and cursor position —
-//! Kemori's most recognisable band of colour.
+//! One row, two halves: context on the left and position on the right. The
+//! top bar owns project and branch state, so the statusline stays about the
+//! document under the cursor.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -10,18 +11,18 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use crate::app::App;
-use crate::app::LspStatus;
+use crate::app::mouse::StatusAction;
 use crate::language::LanguageId;
 use crate::language::diagnostics::{Severity, TextPos};
 use crate::ui::{art, theme};
 
-pub fn render(frame: &mut Frame, area: Rect, app: &App) {
+pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
     if area.width == 0 || area.height == 0 {
         return;
     }
     let on_panel = Style::default().bg(theme::panel_bg());
     let mut spans: Vec<Span> = Vec::new();
-
+    let mut hits: Vec<(Rect, StatusAction)> = Vec::new();
     let document = app.editor.active_document();
 
     if let Some(doc) = document {
@@ -31,7 +32,17 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
         } else {
             theme::pill(theme::accent_soft(), theme::panel_bg())
         };
-        spans.push(Span::styled(format!(" {} ", language.name()), pill_style));
+        let label = format!(" {} ", language.name());
+        hits.push((
+            Rect {
+                x: area.x,
+                y: area.y,
+                width: label.chars().count() as u16,
+                height: 1,
+            },
+            StatusAction::Language,
+        ));
+        spans.push(Span::styled(label, pill_style));
 
         if doc.is_dirty() {
             spans.push(Span::styled(
@@ -62,9 +73,9 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
 
         if let Some(progress) = app.lsp_progress.values().next() {
             let label = match (progress.percentage, progress.message.is_empty()) {
-                (Some(percent), _) => format!("  lsp: {} {}%", progress.title, percent),
-                (None, false) => format!("  lsp: {} {}", progress.title, progress.message),
-                (None, true) => format!("  lsp: {}", progress.title),
+                (Some(percent), _) => format!("  lsp {} {}%", progress.title, percent),
+                (None, false) => format!("  lsp {} {}", progress.title, progress.message),
+                (None, true) => format!("  lsp {}", progress.title),
             };
             spans.push(Span::styled(
                 label,
@@ -89,7 +100,6 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
             ));
         }
 
-        // A multi-cursor session is easy to lose track of; say how many.
         if doc.has_multiple_cursors() {
             spans.push(Span::styled(
                 format!("  {} {} cursors", art::POINTER, doc.cursors.len() + 1),
@@ -98,46 +108,6 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
                     .bg(theme::panel_bg()),
             ));
         }
-
-        // Diagnostics: keep errors loud, warnings present, both compact.
-        let (errors, warnings) = doc.diagnostic_counts();
-        if errors > 0 {
-            spans.push(Span::styled(
-                format!("  {errors}✖"),
-                Style::default()
-                    .fg(theme::error_color())
-                    .bg(theme::panel_bg()),
-            ));
-        }
-        if warnings > 0 {
-            spans.push(Span::styled(
-                format!("  {warnings}⚠"),
-                Style::default()
-                    .fg(theme::warn_color())
-                    .bg(theme::panel_bg()),
-            ));
-        }
-
-        if app.workspace.git.available
-            && let Some(branch) = app.workspace.git.branch_label()
-        {
-            spans.push(Span::styled(" ", on_panel));
-            spans.push(Span::styled(
-                format!("{} {branch}", art::MOON),
-                Style::default()
-                    .fg(theme::accent_color())
-                    .bg(theme::panel_bg()),
-            ));
-            let changed = app.workspace.git.files.len();
-            if changed > 0 {
-                spans.push(Span::styled(
-                    format!(" {changed}±"),
-                    Style::default()
-                        .fg(theme::warn_color())
-                        .bg(theme::panel_bg()),
-                ));
-            }
-        }
     } else {
         spans.push(Span::styled(
             " ✦ kemori ready ",
@@ -145,48 +115,50 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
         ));
     }
 
-    // A connected language server earns a quiet chip.
-    if app.lsp_status() == LspStatus::Ready {
-        spans.push(Span::styled("  ", on_panel));
-        spans.push(Span::styled(
-            format!("{} lsp", art::SPARK),
-            Style::default()
-                .fg(theme::success_color())
-                .bg(theme::panel_bg()),
-        ));
-    }
-
-    // Background work in progress: a small spinning sparkle, whatever the task.
-    if let Some(label) = app.busy() {
-        spans.push(Span::styled("  ", on_panel));
-        spans.push(Span::styled(
-            format!("{} {label}…", art::spinner(app.anim_phase)),
-            Style::default()
-                .fg(theme::accent_color())
-                .bg(theme::panel_bg()),
-        ));
-    }
-
-    // Right side: cursor position and scroll percentage.
     let right = document.map(|doc| {
         let position = doc.clamped_cursor();
         let total = doc.buffer.len_lines().max(1);
         let percent = ((position.row + 1) * 100 / total).min(100);
-        // The line ending only earns its space on roomy terminals.
         let ending = if area.width >= 80 {
             format!("{}   ", doc.buffer.line_ending.label())
         } else {
             String::new()
         };
+        let indent = if area.width >= 110 {
+            match app.settings.indent_width {
+                None => "Indent:Auto   ".to_string(),
+                Some(width) => format!(
+                    "{}{}   ",
+                    if app.settings.use_spaces {
+                        "Spaces:"
+                    } else {
+                        "Tabs:"
+                    },
+                    width
+                ),
+            }
+        } else {
+            String::new()
+        };
         format!(
-            "{ending}Ln {}, Col {}   {} {}% ",
+            "{ending}{indent}Ln {}, Col {}   {}% ",
             position.row + 1,
             position.col + 1,
-            art::MOON,
             percent
         )
     });
     let right_width = right.as_ref().map_or(0, |text| text.chars().count());
+    if right_width > 0 {
+        hits.push((
+            Rect {
+                x: area.x + area.width.saturating_sub(right_width as u16),
+                y: area.y,
+                width: right_width as u16,
+                height: 1,
+            },
+            StatusAction::Position,
+        ));
+    }
 
     // A transient status message wins; otherwise surface the diagnostic under
     // the cursor so problems explain themselves as you move through the file.
@@ -218,12 +190,22 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
         let base_width: usize = spans.iter().map(|span| span.content.chars().count()).sum();
         let budget = (area.width as usize).saturating_sub(base_width + right_width + 6);
         if budget > 1 {
+            let text = truncate(&text, budget);
+            hits.push((
+                Rect {
+                    x: area.x + base_width as u16 + 5,
+                    y: area.y,
+                    width: text.chars().count() as u16,
+                    height: 1,
+                },
+                StatusAction::Problems,
+            ));
             spans.push(Span::styled(
                 "  ·  ",
                 Style::default().fg(theme::faint()).bg(theme::panel_bg()),
             ));
             spans.push(Span::styled(
-                truncate(&text, budget),
+                text,
                 Style::default().fg(color).bg(theme::panel_bg()),
             ));
         }
@@ -242,6 +224,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &App) {
     }
 
     frame.render_widget(Paragraph::new(Line::from(spans)), area);
+    app.hits.status_hits = hits;
 }
 
 fn truncate(text: &str, max: usize) -> String {

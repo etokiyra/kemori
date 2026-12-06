@@ -25,7 +25,7 @@ mod selection;
 use crate::git::GitLineChange;
 use crate::language::diagnostics::{Diagnostic, Severity};
 use crate::language::provider::{LanguageProvider, TokenKind};
-use crate::ui::{art, theme};
+use crate::ui::{art, scroll, theme};
 
 /// Keep a little context visible around the cursor so it never sits glued to an
 /// edge (scrolloff, as in Helix).
@@ -66,15 +66,23 @@ pub fn render(
     } else {
         0
     };
-    let gutter = (number_width + 2) as u16;
-    let text_width = area.width.saturating_sub(gutter) as usize;
+    let gutter = (number_width + 3) as u16;
+    let view_height = area.height as usize;
+    let show_scrollbar = !wrap && total_lines > view_height;
+    let text_width = area
+        .width
+        .saturating_sub(gutter + u16::from(show_scrollbar)) as usize;
     if text_width == 0 {
         return None;
     }
-    let view_height = area.height as usize;
 
     doc.wrap_width = if wrap { text_width } else { 0 };
-    scroll_viewport(doc, text_width, view_height, SCROLL_OFF);
+    if doc.manual_scroll {
+        doc.scroll_top = doc.scroll_top.min(total_lines.saturating_sub(view_height));
+        doc.scroll_subline = 0;
+    } else {
+        scroll_viewport(doc, text_width, view_height, SCROLL_OFF);
+    }
 
     let cursor = doc.clamped_cursor();
     let cursor_display = doc.display_col_of(cursor.row, cursor.col);
@@ -193,6 +201,9 @@ pub fn render(
     }
 
     frame.render_widget(Paragraph::new(Text::from(lines)), area);
+    if show_scrollbar {
+        scroll::vertical(frame, area, doc.scroll_top, total_lines, view_height);
+    }
 
     if let Some((x, y)) = cursor_screen {
         frame.set_cursor_position((x, y));

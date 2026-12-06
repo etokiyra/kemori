@@ -1,26 +1,25 @@
 pub fn render_launch_config(frame: &mut Frame, area: Rect, state: &LaunchConfigState) {
-    let width = ((area.width as u32 * 3 / 4) as u16)
-        .clamp(48, 82)
-        .min(area.width.max(1));
-    let height = 9u16.min(area.height.max(1));
-    let rect = centered(area, width, height);
-    let on_panel = Style::default().bg(theme::panel_bg());
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(theme::accent())
-        .style(on_panel)
-        .title(Line::from(vec![
-            Span::styled("✦ ", theme::star()),
-            Span::styled("Launch configuration", theme::accent_bold()),
-            Span::styled(" ✦", theme::star()),
-        ]));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
-    if inner.height < 4 {
+    let surface = surface::popover(frame, area, area.width.min(76), 10, "Launch configuration");
+    let inner = surface.inner;
+    if inner.height < 5 {
         return;
     }
+    let form = centered(inner, inner.width, inner.height);
+    let on_panel = Style::default().bg(theme::panel_bg());
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Min(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .split(form);
 
+    let label_width = LaunchConfigState::FIELDS
+        .iter()
+        .map(|field| field.chars().count())
+        .max()
+        .unwrap_or(0);
     let mut lines = Vec::new();
     for (index, field) in LaunchConfigState::FIELDS.iter().enumerate() {
         let selected = index == state.selected;
@@ -41,19 +40,54 @@ pub fn render_launch_config(frame: &mut Frame, area: Rect, state: &LaunchConfigS
             _ => "KEY=VALUE, …",
         };
         let text = if value.is_empty() { placeholder } else { value };
-        let style = if selected {
+        let label_style = if selected {
+            theme::accent_bold()
+        } else {
+            theme::muted()
+        };
+        let value_style = if selected {
             theme::selectable(theme::menu_selected_bg())
         } else {
             theme::text()
         };
-        lines.push(Line::from(vec![
-            Span::styled(format!(" {field:<17}"), theme::muted()),
-            Span::styled(truncate(text, inner.width.saturating_sub(20) as usize), style),
-        ]));
+        let mut spans = vec![
+            Span::styled(" ", theme::dim()),
+            Span::styled(format!("{field:<label_width$}"), label_style),
+            Span::styled("  ", theme::dim()),
+        ];
+        let used: usize = spans.iter().map(|span| span.content.chars().count()).sum();
+        let budget = (chunks[0].width as usize).saturating_sub(used + 1);
+        spans.push(Span::styled(truncate(text, budget), value_style));
+        let mut line = Line::from(spans).style(on_panel);
+        if selected {
+            line = line.style(theme::selectable(theme::menu_selected_bg()));
+        }
+        lines.push(line);
     }
-    lines.push(Line::from(Span::styled(
-        " ↑↓ field · Enter apply · Esc cancel · Ctrl+U clear ",
-        theme::dim(),
-    )));
-    frame.render_widget(Paragraph::new(Text::from(lines)), inner);
+    frame.render_widget(Paragraph::new(Text::from(lines)).style(on_panel), chunks[0]);
+
+    let description = match state.selected {
+        0 => "The executable or script to launch.",
+        1 => "Arguments passed to the program, separated by spaces.",
+        2 => "Working directory; empty uses the workspace root.",
+        _ => "Environment overrides, one KEY=VALUE pair per comma.",
+    };
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(" ", theme::dim()),
+            Span::styled(description, theme::muted()),
+        ]))
+        .style(on_panel),
+        chunks[1],
+    );
+    surface::footer(
+        frame,
+        chunks[2],
+        &[
+            ("↑↓", "field"),
+            ("Enter", "apply"),
+            ("Ctrl+U", "clear"),
+            ("Esc", "cancel"),
+        ],
+    );
 }

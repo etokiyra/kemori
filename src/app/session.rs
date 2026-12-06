@@ -18,16 +18,17 @@ impl App {
                 self.close_armed = None;
                 self.engaged = true;
                 self.remember_recent(&path);
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("file");
                 if self
                     .editor
                     .active_document()
                     .map(|doc| doc.is_lossy_read_only())
                     .unwrap_or(false)
                 {
-                    self.set_status(format!(
-                        "Opened {} (read-only: not valid UTF-8)",
-                        path.display()
-                    ));
+                    self.set_status(format!("Opened {name} (read-only: not valid UTF-8)"));
                 } else if self
                     .editor
                     .active_document()
@@ -35,11 +36,10 @@ impl App {
                     .unwrap_or(false)
                 {
                     self.set_status(format!(
-                        "Opened {} (large file: highlighting, diagnostics and completion are limited)",
-                        path.display()
+                        "Opened {name} (large file: highlighting, diagnostics and completion are limited)"
                     ));
                 } else {
-                    self.set_status(format!("Opened {}", path.display()));
+                    self.set_status(format!("Opened {name}"));
                 }
             }
             Err(err) => self.set_error(format!("Could not open {}: {err}", path.display())),
@@ -144,7 +144,13 @@ impl App {
             roots: self.workspace.roots(),
             expanded: self.workspace.tree.expanded_paths(),
             show_hidden: self.workspace.tree.show_hidden,
+            tree_visible: self.tree_visible,
+            nav_width: self.nav_width,
+            outline_height: self.outline_height,
             outline_visible: self.outline_visible,
+            panel_open: self.panel.open,
+            panel_height: self.panel.height,
+            panel_tab: self.panel.tab.index(),
             histories,
             split: self.split,
             pane_left: self.pane_left,
@@ -175,7 +181,13 @@ impl App {
         if session.show_hidden && !self.workspace.tree.show_hidden {
             self.workspace.tree.toggle_hidden();
         }
+        self.tree_visible = session.tree_visible;
+        self.nav_width = session.nav_width;
+        self.outline_height = session.outline_height;
         self.outline_visible = session.outline_visible;
+        self.panel.open = session.panel_open;
+        self.panel.height = session.panel_height;
+        self.panel.tab = panel::PanelTab::from_index(session.panel_tab);
         self.workspace.tree.set_expanded(&session.expanded);
 
         for (index, path) in session.files.iter().enumerate() {
@@ -228,7 +240,10 @@ impl App {
             self.editor.set_active(active);
             self.sync_active_pane();
             self.request_detection_for_active();
-            self.set_status(format!("Restored {} file(s)", self.editor.len()));
+            self.set_status(format!(
+                "Restored {}",
+                plural(self.editor.len(), "file", "files")
+            ));
         }
         self.closed_tabs = session
             .closed_tabs
@@ -503,12 +518,12 @@ impl App {
             },
             WelcomeItem {
                 label: "Open a project…".to_string(),
-                detail: "choose a folder".to_string(),
+                detail: "folder".to_string(),
                 action: WelcomeAction::OpenProject,
             },
             WelcomeItem {
                 label: "Create a new project…".to_string(),
-                detail: "Rust · Go · Python · C++".to_string(),
+                detail: "template".to_string(),
                 action: WelcomeAction::NewProject,
             },
         ];
@@ -518,7 +533,7 @@ impl App {
         {
             items.push(WelcomeItem {
                 label: "Recover unsaved changes".to_string(),
-                detail: format!("{} buffer(s) from the last session", recovery.len()),
+                detail: format!("{} buffers", recovery.len()),
                 action: WelcomeAction::Recover,
             });
         }
@@ -532,7 +547,7 @@ impl App {
                 .unwrap_or("project");
             items.push(WelcomeItem {
                 label: format!("Resume “{name}”"),
-                detail: format!("{} file(s)", session.files.len()),
+                detail: format!("{} files", session.files.len()),
                 action: WelcomeAction::Resume,
             });
         }
@@ -547,7 +562,7 @@ impl App {
                 };
                 items.push(WelcomeItem {
                     label: format!("{verb} {}", display_path(target)),
-                    detail: "from the command line".to_string(),
+                    detail: "CLI".to_string(),
                     action: WelcomeAction::OpenTarget(target.clone()),
                 });
             }
@@ -559,7 +574,7 @@ impl App {
             }
             items.push(WelcomeItem {
                 label: format!("Project {}", display_path(project)),
-                detail: String::new(),
+                detail: "recent".to_string(),
                 action: WelcomeAction::OpenRecentProject(project.clone()),
             });
         }
@@ -570,7 +585,7 @@ impl App {
             }
             items.push(WelcomeItem {
                 label: format!("File {}", display_path(file)),
-                detail: String::new(),
+                detail: "recent".to_string(),
                 action: WelcomeAction::OpenRecentFile(file.clone()),
             });
         }

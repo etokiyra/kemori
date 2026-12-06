@@ -8,6 +8,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Kemori was previously published as **Koda** (crate `koda-ide`, binary `koda`).
 Historical entries below retain the old name; 3.0.0 is the rename release.
 
+## [Unreleased]
+
+### Changed
+- **Interface design pass.** The frame is now two rows instead of three: a top
+  bar for project, branch, diagnostics and background work, and an adaptive
+  document bar that is a breadcrumb for one file or tabs for several. The active
+  path appears once.
+- **One navigator column.** The document outline is stacked below the project
+  tree instead of taking a second permanent column, giving the editor back up to
+  28 columns. The navigator (20–40), outline height, panel height and panel tab
+  are resizable and persisted with the project session.
+- **Pages and popovers.** Help, Settings, Diff, Project Search, Commit, Blame,
+  Replace Preview and Variables are pages that fill the body while keeping the
+  top bar and statusline visible. Palette, Quick Open, prompts, the new-project
+  flow, launch configuration and hover/completion/signature are popovers over
+  the editor. Overlays no longer overwrite the frame or leave panel borders
+  showing through.
+- **Settings and Help are searchable.** Both have a filter row, a scrollbar and a
+  responsive footer. Settings values are aligned and booleans render as `[x]`;
+  the selected setting gets a one-line description.
+- **Palette columns no longer collide.** Results reserve a fixed shortcut column
+  with a guaranteed gap and drop shortcuts entirely on narrow terminals.
+- **Diff is a review page.** Raw `---`/`+++` plumbing is hidden, rows are
+  coloured, and the footer reports hunk position and staging keys.
+- **Toasts have their own lane.** Notifications stack above the panel or
+  statusline instead of landing on the panel's key border.
+- **Mouse support follows the controls.** The wheel scrolls the viewport without
+  moving the cursor; clicks switch tabs, tree rows, panel tabs and status
+  segments, toggle gutter breakpoints and close the panel; dragging the
+  navigator or panel border resizes.
+- **Visual vocabulary cleanup.** File-tree letter icons that read as git status
+  are replaced with a neutral bullet, diagnostics use `✖`/`⚠` instead of sharing
+  `●` with breakpoints, the gutter has a marker column and gap, and decorative
+  stars were removed from panel titles.
+- **Welcome polish.** Menu metadata is consistent, long paths use `~` and
+  truncate, and the footer hint is chosen by the editor width so it no longer
+  clips on 80-column terminals.
+- **Plural messages.** Status text now says "1 file" and "2 files" instead of
+  "file(s)".
+
+### Fixed
+- Overlays at 80×24 and 60×20 no longer clip their footer or overwrite the
+  header and statusline.
+- The Settings screen no longer opens with an unexplained blank divider.
+- Launch configuration labels and values no longer run together.
+- The panel no longer takes half of a 20-row terminal; it is capped at one third
+  and yields when the editor needs the room.
+- Opening a file now reports its name rather than repeating the full path
+  already shown in the document bar.
+
 ## [3.4.1] - 2026-12-03
 
 ### Fixed

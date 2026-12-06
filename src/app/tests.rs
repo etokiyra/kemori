@@ -25,3 +25,4 @@ include!("tests_22.rs");
 include!("tests_23.rs");
 include!("tests_24.rs");
 include!("tests_25.rs");
+include!("tests_26.rs");

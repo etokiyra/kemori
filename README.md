@@ -1090,6 +1090,7 @@ cargo run -- .                # try it
 
 Contributions are developed commit-by-commit: small, focused, compiling and
 tested. See [`docs/PRODUCT.md`](docs/PRODUCT.md) for the product direction,
+[`docs/DESIGN.md`](docs/DESIGN.md) for the interface model,
 [`ROADMAP.md`](ROADMAP.md) for where this is going and
 [`CHANGELOG.md`](CHANGELOG.md) for what has changed.
 

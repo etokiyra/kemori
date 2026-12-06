@@ -174,7 +174,8 @@ impl App {
                 self.workspace.tree.select_path(&path);
             }
             self.set_status(format!(
-                "Recovered {restored} unsaved buffer(s) — save when ready"
+                "Recovered {} — save when ready",
+                plural(restored, "unsaved buffer", "unsaved buffers")
             ));
         } else {
             self.set_status("No unsaved recovery data for this project");
@@ -215,7 +216,10 @@ impl App {
         if !saved.is_empty() {
             self.request_git_refresh();
             self.quit_armed = false;
-            self.set_status(format!("Autosaved {} file(s)", saved.len()));
+            self.set_status(format!(
+                "Autosaved {}",
+                plural(saved.len(), "file", "files")
+            ));
         }
         !saved.is_empty()
     }

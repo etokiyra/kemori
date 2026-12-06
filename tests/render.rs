@@ -102,7 +102,7 @@ fn renders_project_tree_and_rust_file() {
         "breadcrumbs missing:\n{screen}"
     );
     assert!(
-        screen.contains("✦ outline"),
+        screen.contains("outline 1"),
         "document outline missing:\n{screen}"
     );
 
@@ -867,12 +867,12 @@ fn gutter_and_statusline_show_diagnostics() {
 
     let screen = draw_at(&mut app, 100, 20);
     assert!(
-        screen.contains('●'),
+        screen.contains('✖'),
         "the gutter should mark the error:\n{screen}"
     );
     assert!(
-        screen.contains("1✖"),
-        "the statusline should count the error:\n{screen}"
+        screen.contains("✖ 1"),
+        "the top bar should count the error:\n{screen}"
     );
     assert!(
         screen.contains("unclosed"),
@@ -1136,7 +1136,7 @@ fn completion_popup_is_drawn() {
 
     let screen = draw_at(&mut app, 100, 24);
     assert!(
-        screen.contains("complete"),
+        screen.contains("completions"),
         "the completion popup should be visible:\n{screen}"
     );
     cleanup(&dir);
@@ -1228,7 +1228,7 @@ fn help_overlay_lists_shortcuts() {
 
     let screen = draw_at(&mut app, 100, 30);
     assert!(
-        screen.contains("keyboard shortcuts"),
+        screen.contains("Keyboard shortcuts"),
         "the help cheatsheet should be visible:\n{screen}"
     );
     assert!(
@@ -1449,5 +1449,150 @@ fn renders_a_blame_overlay() {
     assert!(screen.contains("Kemori Test"), "author missing:\n{screen}");
     assert!(screen.contains("fn main"), "line text missing:\n{screen}");
 
+    cleanup(&dir);
+}
+
+#[test]
+fn pages_keep_the_top_bar_and_statusline_visible() {
+    let dir = temp_project("pages-frame");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+    app.execute_command(ids::HELP);
+
+    let screen = draw_at(&mut app, 80, 24);
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(
+        lines.first().is_some_and(|line| line.contains("kemori")),
+        "the top bar should stay visible:\n{screen}"
+    );
+    assert!(
+        lines.last().is_some_and(|line| line.contains("Ln 1")),
+        "the statusline should stay visible:\n{screen}"
+    );
+    assert!(
+        screen.contains("Keyboard shortcuts"),
+        "the page should be visible:\n{screen}"
+    );
+    assert!(
+        !screen.contains("✦ files"),
+        "the page should cover the navigator cleanly:\n{screen}"
+    );
+    cleanup(&dir);
+}
+
+#[test]
+fn diff_pages_cover_the_panel_without_leaving_borders() {
+    let dir = temp_project("diff-page");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+    app.execute_command(ids::PANEL_PROBLEMS);
+    app.overlay = Overlay::Diff(DiffState::from_unified(
+        "working tree · src/main.rs",
+        "--- a/src/main.rs\n+++ b/src/main.rs\n@@ -1 +1,2 @@\n fn main() {}\n+// added\n",
+    ));
+
+    let screen = draw_at(&mut app, 120, 36);
+    assert!(
+        screen.contains("working tree"),
+        "the diff page should be visible:\n{screen}"
+    );
+    assert!(
+        !screen.contains("Esc editor"),
+        "the diff page should cover the panel keys:\n{screen}"
+    );
+    assert!(
+        screen
+            .lines()
+            .last()
+            .is_some_and(|line| line.contains("Ln 1")),
+        "the statusline should stay visible:\n{screen}"
+    );
+    cleanup(&dir);
+}
+
+#[test]
+fn toasts_sit_above_the_panel_border() {
+    let dir = temp_project("toast-lane");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+    app.execute_command(ids::PANEL_PROBLEMS);
+    app.push_toast(ToastKind::Success, "Formatted main.rs");
+
+    let screen = draw_at(&mut app, 120, 36);
+    let toast_line = screen
+        .lines()
+        .find(|line| line.contains("Formatted main.rs"))
+        .unwrap_or_else(|| panic!("toast missing:\n{screen}"));
+    assert!(
+        !toast_line.contains("Esc editor"),
+        "the toast must not land on the panel keys:\n{screen}"
+    );
+    assert!(
+        screen.contains("Esc editor"),
+        "the panel keys should still be visible:\n{screen}"
+    );
+    cleanup(&dir);
+}
+
+#[test]
+fn palette_drops_shortcuts_instead_of_colliding_on_a_narrow_terminal() {
+    let dir = temp_project("palette-narrow");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+    app.execute_command(ids::PALETTE);
+
+    let screen = draw_at(&mut app, 60, 20);
+    assert!(
+        screen.contains("Command Palette"),
+        "the palette should be visible:\n{screen}"
+    );
+    assert!(
+        !screen.contains("Ctrl+S"),
+        "shortcuts should be dropped before they collide:\n{screen}"
+    );
+    cleanup(&dir);
+}
+
+#[test]
+fn settings_filter_narrows_the_list() {
+    let dir = temp_project("settings-filter");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+    app.execute_command(ids::SETTINGS);
+    if let Overlay::Settings(state) = &mut app.overlay {
+        state.query = "wrap".to_string();
+    }
+
+    let screen = draw_at(&mut app, 100, 30);
+    assert!(
+        screen.contains("Soft wrap"),
+        "the matching setting should be visible:\n{screen}"
+    );
+    assert!(
+        !screen.contains("Line numbers"),
+        "unmatched settings should be filtered out:\n{screen}"
+    );
+    cleanup(&dir);
+}
+
+#[test]
+fn help_filter_narrows_the_cheatsheet() {
+    let dir = temp_project("help-filter");
+    let file = dir.join("src/main.rs");
+    let mut app = app_with_file(&file);
+    app.execute_command(ids::HELP);
+    if let Overlay::Help(help) = &mut app.overlay {
+        help.query = "save".to_string();
+    }
+
+    let screen = draw_at(&mut app, 100, 30);
+    assert!(
+        screen.contains("Save All"),
+        "the matching shortcut should be visible:\n{screen}"
+    );
+    assert!(
+        !screen.contains("Undo"),
+        "unmatched shortcuts should be filtered out:\n{screen}"
+    );
     cleanup(&dir);
 }

@@ -20,8 +20,9 @@ use crate::app::{SETTINGS_ROWS, SettingsRow, SettingsState, Toast, ToastKind, Va
 use crate::commands::CommandRegistry;
 use crate::project::create;
 use crate::settings::Settings;
-use crate::ui::{art, centered, theme};
+use crate::ui::{art, centered, scroll, surface, theme};
 
+include!("overlay_picker.rs");
 include!("overlay_popups.rs");
 include!("overlay_help.rs");
 include!("overlay_diff.rs");
@@ -31,181 +32,6 @@ include!("overlay_search.rs");
 include!("overlay_project.rs");
 include!("overlay_variables.rs");
 include!("overlay_launch.rs");
-
-/// Render a filterable list (command palette / quick open).
-pub fn render_picker(frame: &mut Frame, area: Rect, picker: &Picker) {
-    let width = ((area.width as u32 * 3 / 5) as u16).clamp(36, area.width.max(1));
-    // An empty result gets a little extra room so the familiar and its hint can
-    // breathe instead of being clipped to a single row.
-    let rows = if picker.filtered.is_empty() {
-        12
-    } else {
-        picker.filtered.len().min(12) as u16 + 4
-    };
-    // Keep enough room for the query row, the divider and a result area even
-    // when the filter matches nothing.
-    let height = rows.max(6).min(area.height);
-    let rect = centered(area, width, height);
-    let on_panel = Style::default().bg(theme::panel_bg());
-
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(theme::accent())
-        .style(on_panel)
-        .title(Line::from(vec![
-            Span::styled("✦ ", theme::star()),
-            Span::styled(picker.title.clone(), theme::accent_bold()),
-            Span::styled(" ✦", theme::star()),
-        ]));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
-
-    if inner.height < 3 {
-        return;
-    }
-
-    // A hint row is a small luxury: only spend the line when there is room.
-    let show_footer = inner.height >= 6;
-    let constraints = if show_footer {
-        vec![
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Min(1),
-            Constraint::Length(1),
-        ]
-    } else {
-        vec![
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Min(1),
-        ]
-    };
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints(constraints)
-        .split(inner);
-
-    // Query input, with a position counter on the right when there are results.
-    let input = if picker.query.is_empty() {
-        Span::styled(picker.placeholder.clone(), theme::muted())
-    } else {
-        Span::styled(picker.query.clone(), theme::bright())
-    };
-    let mut query_spans = vec![Span::styled(" ❯ ", theme::star()), input];
-    if !picker.filtered.is_empty() {
-        let counter = format!("{}/{}", picker.selected + 1, picker.filtered.len());
-        let used: usize = query_spans
-            .iter()
-            .map(|span| span.content.chars().count())
-            .sum();
-        let pad = (chunks[0].width as usize).saturating_sub(used + counter.chars().count() + 1);
-        query_spans.push(Span::raw(" ".repeat(pad)));
-        query_spans.push(Span::styled(counter, theme::dim()));
-    }
-    frame.render_widget(
-        Paragraph::new(Line::from(query_spans)).style(on_panel),
-        chunks[0],
-    );
-    let cursor_x = chunks[0].x + 3 + picker.query.chars().count() as u16;
-    if cursor_x < chunks[0].x + chunks[0].width {
-        frame.set_cursor_position((cursor_x, chunks[0].y));
-    }
-    frame.render_widget(
-        Paragraph::new(Span::styled("─".repeat(inner.width as usize), theme::dim()))
-            .style(on_panel),
-        chunks[1],
-    );
-
-    // Results.
-    let list_area = chunks[2];
-    if picker.filtered.is_empty() {
-        let empty = picker_empty(picker, list_area.height as usize);
-        frame.render_widget(Paragraph::new(Text::from(empty)).style(on_panel), list_area);
-        render_picker_footer(
-            frame,
-            show_footer.then(|| chunks[3]),
-            picker_footer_hint(picker),
-        );
-        return;
-    }
-    let visible = list_area.height as usize;
-    let start = if picker.selected >= visible {
-        picker.selected + 1 - visible
-    } else {
-        0
-    };
-    let width = list_area.width as usize;
-    let mut lines: Vec<Line> = Vec::new();
-
-    for index in start..(start + visible).min(picker.filtered.len()) {
-        let Some(item) = picker.item(index) else {
-            continue;
-        };
-        let selected = index == picker.selected;
-        let label_style = if !item.enabled {
-            theme::muted()
-        } else if selected {
-            theme::bright_bold()
-        } else {
-            theme::text()
-        };
-
-        let marker = if selected {
-            Span::styled(" ❯ ", theme::star())
-        } else {
-            Span::raw("   ")
-        };
-
-        // A disabled command shows why; an available one shows what it does.
-        let description = if item.enabled {
-            item.detail.as_str()
-        } else {
-            item.hint.as_deref().unwrap_or("")
-        };
-        let reserved = 3 + item.label.chars().count() + item.shortcut.chars().count() + 2;
-        let description = truncate(description, width.saturating_sub(reserved));
-
-        let mut spans = vec![marker, Span::styled(item.label.clone(), label_style)];
-        if !description.is_empty() {
-            spans.push(Span::styled("  ", theme::dim()));
-            let style = if item.enabled {
-                theme::dim()
-            } else {
-                theme::muted()
-            };
-            spans.push(Span::styled(description, style));
-        }
-
-        if !item.shortcut.is_empty() {
-            let used: usize = spans.iter().map(|span| span.content.chars().count()).sum();
-            let pad = width.saturating_sub(used + item.shortcut.chars().count() + 1);
-            spans.push(Span::raw(" ".repeat(pad)));
-            spans.push(Span::styled(item.shortcut.clone(), theme::accent()));
-        }
-
-        let mut line = Line::from(spans).style(on_panel);
-        if selected {
-            line = line.style(theme::selectable(theme::menu_selected_bg()));
-        }
-        lines.push(line);
-    }
-
-    frame.render_widget(Paragraph::new(Text::from(lines)).style(on_panel), list_area);
-    render_picker_footer(
-        frame,
-        show_footer.then(|| chunks[3]),
-        picker_footer_hint(picker),
-    );
-}
-
-/// Context-specific extra hints for a picker's footer.
-fn picker_footer_hint(picker: &Picker) -> Option<&'static str> {
-    match picker.title.as_str() {
-        "Changed Files" => Some("Space stage · d diff"),
-        _ => None,
-    }
-}
 
 /// A warm, contextual empty state for a picker with nothing to show.
 ///
@@ -269,78 +95,92 @@ fn picker_empty(picker: &Picker, height: usize) -> Vec<Line<'static>> {
     }
 }
 
-/// Draw the picker's footer hint row, when there is room for one.
-fn render_picker_footer(frame: &mut Frame, area: Option<Rect>, extra: Option<&str>) {
-    let Some(area) = area else {
-        return;
-    };
-    let mut spans = vec![
-        Span::styled(" ↑↓ move ", theme::dim()),
-        Span::styled("·", theme::dim()),
-        Span::styled(" Enter select ", theme::dim()),
-    ];
-    if let Some(extra) = extra {
-        spans.push(Span::styled("·", theme::dim()));
-        spans.push(Span::styled(format!(" {extra} "), theme::dim()));
-    }
-    spans.push(Span::styled("·", theme::dim()));
-    spans.push(Span::styled(" Esc close ", theme::dim()));
-    let line = Line::from(spans);
-    frame.render_widget(
-        Paragraph::new(line).style(Style::default().bg(theme::panel_bg())),
-        area,
-    );
-}
-
-/// Render the completion popup, anchored just below the cursor.
-/// Render the Settings screen: section headings and editable rows.
+/// Render the Settings screen: a filter, section headings and editable rows.
 pub fn render_settings(frame: &mut Frame, area: Rect, state: &SettingsState, settings: &Settings) {
     if area.width == 0 || area.height == 0 {
         return;
     }
-    let width = ((area.width as u32 * 3 / 5) as u16)
-        .clamp(44, 72)
-        .min(area.width.max(1));
-    let height = (SETTINGS_ROWS.len() as u16 + 4).min(area.height);
-    let inner = draw_panel(frame, area, panel_title("Settings"), width, height);
-    if inner.height < 3 {
+    let surface = surface::page(frame, area, "Settings");
+    let inner = surface.inner;
+    if inner.height < 4 {
         return;
     }
+    let on_panel = Style::default().bg(theme::panel_bg());
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(1),
+            Constraint::Length(1),
             Constraint::Min(1),
+            Constraint::Length(1),
             Constraint::Length(1),
         ])
         .split(inner);
-    render_divider(frame, chunks[0]);
-    render_settings_rows(frame, chunks[1], state, settings);
-    render_footer(
+
+    let mut query = vec![Span::styled(" ❯ ", theme::star())];
+    if state.query.is_empty() {
+        query.push(Span::styled("filter settings…", theme::muted()));
+    } else {
+        query.push(Span::styled(state.query.clone(), theme::bright()));
+    }
+    frame.render_widget(Paragraph::new(Line::from(query)).style(on_panel), chunks[0]);
+    let cursor_x = chunks[0].x + 3 + state.query.chars().count() as u16;
+    if cursor_x < chunks[0].x + chunks[0].width {
+        frame.set_cursor_position((cursor_x, chunks[0].y));
+    }
+    render_divider(frame, chunks[1]);
+    render_settings_rows(frame, chunks[2], state, settings);
+    let description = setting_description(state.selected_row());
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(" ", theme::dim()),
+            Span::styled(description, theme::muted()),
+        ]))
+        .style(on_panel),
+        chunks[3],
+    );
+    surface::footer(
         frame,
-        chunks[2],
-        "↑↓ move  ·  Enter/Space change  ·  ←→ adjust  ·  Esc close",
-        false,
+        chunks[4],
+        &[
+            ("↑↓", "move"),
+            ("Enter", "change"),
+            ("←→", "adjust"),
+            ("Esc", "close"),
+        ],
     );
 }
 
 fn render_settings_rows(frame: &mut Frame, list: Rect, state: &SettingsState, settings: &Settings) {
     let on_panel = Style::default().bg(theme::panel_bg());
+    let visible = state.visible_rows();
     let label_width = SETTINGS_ROWS
         .iter()
         .filter(|row| row.is_actionable())
         .map(|row| row.label().chars().count())
         .max()
         .unwrap_or(0);
+    let selected_row = visible
+        .iter()
+        .position(|index| *index == state.selected)
+        .unwrap_or(0);
+    let rows = list.height as usize;
+    let start = if selected_row >= rows {
+        selected_row + 1 - rows
+    } else {
+        0
+    };
+    let width = scroll::content_width(list, visible.len(), rows);
     let mut lines = Vec::new();
-    for (index, row) in SETTINGS_ROWS.iter().enumerate().take(list.height as usize) {
+    for index in visible.iter().skip(start).take(rows) {
+        let row = SETTINGS_ROWS[*index];
         if let SettingsRow::Header(title) = row {
             lines.push(
                 Line::from(Span::styled(format!(" {title}"), theme::accent_bold())).style(on_panel),
             );
             continue;
         }
-        let highlighted = index == state.selected;
+        let highlighted = *index == state.selected;
         let marker = if highlighted {
             Span::styled(" ❯ ", theme::star())
         } else {
@@ -360,7 +200,7 @@ fn render_settings_rows(frame: &mut Frame, list: Rect, state: &SettingsState, se
             marker,
             Span::styled(format!("{:<label_width$}", row.label()), label_style),
         ];
-        let value = setting_value(*row, settings);
+        let value = setting_value(row, settings);
         if !value.is_empty() {
             spans.push(Span::styled("  ", theme::dim()));
             spans.push(Span::styled(value, value_style));
@@ -371,34 +211,57 @@ fn render_settings_rows(frame: &mut Frame, list: Rect, state: &SettingsState, se
         }
         lines.push(line);
     }
-    frame.render_widget(Paragraph::new(Text::from(lines)).style(on_panel), list);
+    frame.render_widget(
+        Paragraph::new(Text::from(lines)).style(on_panel),
+        Rect { width, ..list },
+    );
+    scroll::vertical(frame, list, start, visible.len(), rows);
+}
+
+/// A one-line explanation of the selected setting.
+fn setting_description(row: SettingsRow) -> &'static str {
+    match row {
+        SettingsRow::Theme => "Choose the palette Kemori draws every surface with.",
+        SettingsRow::LineNumbers => "Show a line-number gutter beside the code.",
+        SettingsRow::Animations => "Animate the welcome scene and busy indicator.",
+        SettingsRow::SoftWrap => "Wrap long lines at the editor edge instead of scrolling.",
+        SettingsRow::IndentWidth => "Preferred indent width; Auto follows the file's style.",
+        SettingsRow::UseSpaces => "Insert spaces instead of tab characters when indenting.",
+        SettingsRow::InlineDiagnostics => "Show diagnostic messages at the end of the line.",
+        SettingsRow::AutoCompletion => "Offer completions automatically while typing.",
+        SettingsRow::Autosave => "Save changed buffers shortly after you stop typing.",
+        SettingsRow::FormatOnSave => "Ask the language server to format before writing.",
+        SettingsRow::Reset => "Restore every preference to its default value.",
+        SettingsRow::Back => "Return to the editor.",
+        SettingsRow::Header(_) => "Settings are grouped by the part of Kemori they change.",
+    }
 }
 
 /// The value column for a settings row.
 fn setting_value(row: SettingsRow, settings: &Settings) -> String {
     match row {
         SettingsRow::Theme => settings.theme.name().to_string(),
-        SettingsRow::LineNumbers => on_off(settings.line_numbers),
-        SettingsRow::Animations => on_off(settings.motion),
-        SettingsRow::SoftWrap => on_off(settings.soft_wrap),
+        SettingsRow::LineNumbers => checkbox(settings.line_numbers),
+        SettingsRow::Animations => checkbox(settings.motion),
+        SettingsRow::SoftWrap => checkbox(settings.soft_wrap),
         SettingsRow::IndentWidth => match settings.indent_width {
             None => "Auto".to_string(),
             Some(width) => width.to_string(),
         },
-        SettingsRow::UseSpaces => on_off(settings.use_spaces),
-        SettingsRow::InlineDiagnostics => on_off(settings.inline_diagnostics),
-        SettingsRow::AutoCompletion => on_off(settings.auto_completion),
-        SettingsRow::Autosave => on_off(settings.autosave),
-        SettingsRow::FormatOnSave => on_off(settings.format_on_save),
+        SettingsRow::UseSpaces => checkbox(settings.use_spaces),
+        SettingsRow::InlineDiagnostics => checkbox(settings.inline_diagnostics),
+        SettingsRow::AutoCompletion => checkbox(settings.auto_completion),
+        SettingsRow::Autosave => checkbox(settings.autosave),
+        SettingsRow::FormatOnSave => checkbox(settings.format_on_save),
         SettingsRow::Header(_) | SettingsRow::Reset | SettingsRow::Back => String::new(),
     }
 }
 
-fn on_off(value: bool) -> String {
+fn checkbox(value: bool) -> String {
     if value {
-        "On".to_string()
+        "[x]".to_string()
     } else {
-        "Off".to_string()
+        "[ ]".to_string()
     }
 }
 
@@ -476,32 +339,8 @@ pub fn render_signature(
     }
     let height = (rows.len() as u16 + 2).min(area.height);
 
-    let (ax, ay) = anchor.unwrap_or((area.x, area.y));
-    let x = ax.min(area.x + area.width.saturating_sub(width));
-    let below = ay.saturating_add(1);
-    let y = if below + height <= area.y + area.height {
-        below
-    } else {
-        ay.saturating_sub(height).max(area.y)
-    };
-    let rect = Rect {
-        x,
-        y,
-        width,
-        height,
-    };
-
-    frame.render_widget(Clear, rect);
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(theme::accent())
-        .style(on_panel)
-        .title(Line::from(vec![
-            Span::styled("✦ ", theme::star()),
-            Span::styled("signature", theme::accent_bold()),
-        ]));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
+    let surface = surface::anchored(frame, area, anchor, width, height, "signature");
+    let inner = surface.inner;
     if inner.height == 0 {
         return;
     }
@@ -558,11 +397,7 @@ fn draw_panel(
 }
 
 fn panel_title(text: &str) -> Line<'static> {
-    Line::from(vec![
-        Span::styled("✦ ", theme::star()),
-        Span::styled(text.to_string(), theme::accent_bold()),
-        Span::styled(" ✦", theme::star()),
-    ])
+    Line::from(Span::styled(format!(" {text} "), theme::accent_bold()))
 }
 
 fn panel_subtitle(text: &str, width: u16) -> Line<'static> {
@@ -729,36 +564,39 @@ pub fn render_dir_picker(frame: &mut Frame, area: Rect, picker: &DirPicker) {
     }
 }
 
-/// Render notifications stacked above the statusline.
-pub fn render_toasts(frame: &mut Frame, area: Rect, toasts: &[Toast]) {
-    if toasts.is_empty() || area.height < 3 || area.width < 16 {
+/// Render notifications stacked above the statusline or panel.
+///
+/// `bottom` is the first row that must stay clear (the panel's top border, or
+/// the statusline). Toasts grow upward from there, so they never land on the
+/// panel's keys or the status text.
+pub fn render_toasts(frame: &mut Frame, area: Rect, bottom: u16, toasts: &[Toast]) {
+    if toasts.is_empty() || area.height < 4 || area.width < 20 {
         return;
     }
-    let width = ((area.width as usize) * 2 / 3).clamp(16, 64) as u16;
+    let width = ((area.width as usize) * 2 / 3).clamp(20, 64) as u16;
     let x = area.x + area.width.saturating_sub(width + 2);
     let on_panel = Style::default().bg(theme::panel_bg());
 
     for (index, toast) in toasts.iter().rev().take(3).enumerate() {
-        let Some(offset) = area.height.checked_sub(2 + index as u16) else {
-            break;
-        };
-        if offset == 0 {
+        let y = bottom.saturating_sub(1 + index as u16);
+        if y <= area.y + 1 {
             break;
         }
         let rect = Rect {
             x,
-            y: area.y + offset,
+            y,
             width,
             height: 1,
         };
         let (glyph, style) = match toast.kind {
-            ToastKind::Success => ("✦", theme::success()),
-            ToastKind::Error => ("●", theme::error()),
+            ToastKind::Success => ("✓", theme::success()),
+            ToastKind::Error => ("✖", theme::error()),
             ToastKind::Info => ("·", theme::info()),
         };
-        let message = truncate(&toast.message, width.saturating_sub(4) as usize);
-        let pad = (width as usize).saturating_sub(3 + message.chars().count());
+        let message = truncate(&toast.message, width.saturating_sub(5) as usize);
+        let pad = (width as usize).saturating_sub(4 + message.chars().count());
         let line = Line::from(vec![
+            Span::styled("▏", style.bg(theme::panel_bg())),
             Span::styled(format!(" {glyph} "), style.bg(theme::panel_bg())),
             Span::styled(message, on_panel),
             Span::styled(" ".repeat(pad), on_panel),

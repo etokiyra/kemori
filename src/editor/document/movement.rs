@@ -3,6 +3,15 @@
 use super::*;
 
 impl Document {
+    /// Scroll the viewport without moving the cursor. The next key snaps the
+    /// view back to the cursor, so wheel exploration never strands it.
+    pub fn scroll_view(&mut self, delta: isize) {
+        let max = self.buffer.len_lines().saturating_sub(1);
+        self.scroll_top = (self.scroll_top as isize + delta).clamp(0, max as isize) as usize;
+        self.scroll_subline = 0;
+        self.manual_scroll = true;
+    }
+
     pub fn undo(&mut self) {
         if self.buffer.is_user_read_only() {
             return;
