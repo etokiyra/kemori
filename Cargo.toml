@@ -22,6 +22,11 @@ path = "src/lib.rs"
 name = "kemori"
 path = "src/main.rs"
 
+# JSON frontend for editor integrations (the Neovim config uses it).
+[[bin]]
+name = "kemori-tools"
+path = "src/bin/kemori-tools.rs"
+
 [dependencies]
 crossterm = "0.29.0"
 # Unix pseudo-terminals (`openpty`, `TIOCSCTTY`, `TIOCSWINSZ`) for the
