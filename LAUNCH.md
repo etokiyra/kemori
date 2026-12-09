@@ -98,7 +98,7 @@ One channel per day. Never the same text twice.
 >
 > Rust + ratatui, MPL-2.0, Linux and macOS, on crates.io. One line to try:
 >
-> `curl -fsSL https://kiyra.lol/kemori/install.sh | sh`
+> `curl -fsSL https://kiyra.dev/kemori/install.sh | sh`
 >
 > Things I would genuinely like feedback on:
 >
@@ -150,12 +150,12 @@ Then stop typing and go fix something.
 
 **Mastodon / Bluesky**
 
-> I released Kemori 3.3.1 — a terminal IDE that installs its own language
+> I released Kemori 3.5.0 — a terminal IDE that installs its own language
 > servers. Open a project, it fetches and verifies rust-analyzer / gopls /
 > clangd / debugpy and configures them. No config file, no plugins.
 > Rust + ratatui, MPL-2.0, Linux + macOS.
 >
-> `curl -fsSL https://kiyra.lol/kemori/install.sh | sh`
+> `curl -fsSL https://kiyra.dev/kemori/install.sh | sh`
 
 **r/rust** — title: `Kemori: a terminal IDE in Rust that fetches and verifies its own language servers`. Body: the architecture angle, not the marketing angle. Mention Rust 2024, ratatui, the rope, the LSP client, and the provisioning design. Flair it correctly and read the sidebar's self-promotion rule before posting.
 

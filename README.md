@@ -24,7 +24,7 @@ no plugin marketplace and no dotfiles. A missing server is offered, not
 demanded; a language without one keeps working through built-in providers.
 
 ```bash
-curl -fsSL https://kiyra.lol/kemori/install.sh | sh
+curl -fsSL https://kiyra.dev/kemori/install.sh | sh
 kemori .
 ```
 
@@ -34,7 +34,7 @@ platform, check it against the published `SHA256SUMS`, and copy the binary into
 a directory already on your `PATH`. Read it first if you would rather:
 
 ```bash
-curl -fsSLO https://kiyra.lol/kemori/install.sh
+curl -fsSLO https://kiyra.dev/kemori/install.sh
 less install.sh && sh install.sh
 ```
 
@@ -516,10 +516,12 @@ Kemori has a personality, but the code always comes first.
 ### One line
 
 ```bash
-curl -fsSL https://kiyra.lol/kemori/install.sh | sh
+curl -fsSL https://kiyra.dev/kemori/install.sh | sh
 ```
 
-The script detects Linux (glibc or musl) or macOS (Intel or Apple silicon),
+The hosted installer and its install page live at
+[kiyra.dev/kemori](https://kiyra.dev/kemori/). The script detects Linux (glibc
+or musl) or macOS (Intel or Apple silicon),
 downloads the matching release archive, checks it against the published
 `SHA256SUMS`, and installs `kemori` into a directory that is already on your
 `PATH` — `/usr/local/bin` when it is writable, otherwise whichever of

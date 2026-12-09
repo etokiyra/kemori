@@ -311,7 +311,7 @@ Historical entries below retain the old name; 3.0.0 is the rename release.
   directly to the DAP port a program opens with `rdbg --open --port <port>`, so
   there is no adapter process to own or kill. Both flows reuse the existing
   breakpoint, stack, variable and stepping client.
-- **One-line installer.** `curl -fsSL https://kiyra.lol/kemori/install.sh | sh`
+- **One-line installer.** `curl -fsSL https://kiyra.dev/kemori/install.sh | sh`
   detects the platform, downloads the matching prebuilt archive, verifies it
   against the published `SHA256SUMS`, and installs `kemori` into a directory
   that is already on `PATH` — `/usr/local/bin` when it is writable, otherwise

@@ -1,10 +1,10 @@
 #!/bin/sh
 # Kemori installer — downloads a prebuilt, checksum-verified release binary.
 #
-#   curl -fsSL https://kiyra.lol/kemori/install.sh | sh
+#   curl -fsSL https://kiyra.dev/kemori/install.sh | sh
 #
 # Options (environment variables):
-#   KEMORI_VERSION       install a specific version, e.g. 3.3.1 (default: latest)
+#   KEMORI_VERSION       install a specific version, e.g. 3.4.1 (default: latest)
 #   KEMORI_INSTALL_DIR   install here instead of ~/.local/bin
 #
 # The script never elevates privileges and never edits shell startup files.
