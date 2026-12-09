@@ -8,7 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Kemori was previously published as **Koda** (crate `koda-ide`, binary `koda`).
 Historical entries below retain the old name; 3.0.0 is the rename release.
 
-## [3.5.0] - 2026-12-06
+## [3.5.0] - 2026-12-09
+
+### Added
+- **`kemori-tools` provisioning frontend.** A small JSON CLI for editor
+  integrations (`detect`, `status`, `servers`, `ensure`, `install`) that reuses
+  Kemori's detection, pinned install plans and managed runtimes, so a frontend
+  can share the same toolchain instead of reimplementing it. The Neovim config
+  uses it as its primary backend.
 
 ### Changed
 - **Interface design pass.** The frame is now two rows instead of three: a top
