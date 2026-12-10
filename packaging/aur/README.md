@@ -10,7 +10,7 @@ This directory contains two ready-to-push AUR packages:
 
 | Directory | AUR package | Source |
 | --- | --- | --- |
-| `kemori/` | stable release | GitHub tag `v3.4.1` |
+| `kemori/` | stable release | GitHub tag `v3.5.0` |
 | `kemori-git/` | VCS package | `master` from GitHub |
 
 Both install `/usr/bin/kemori`, so a normal Arch/Artix `sudo kemori` resolves the
@@ -27,8 +27,8 @@ namcap PKGBUILD
 namcap <built-package>.pkg.tar.zst
 ```
 
-- `kemori 3.4.1-1` built successfully on an Arch-compatible host; the package contains `/usr/bin/kemori`.
-- `makepkg --verifysource` passed for the 3.4.1 source archive, and
+- `kemori 3.5.0-1` built successfully on an Arch-compatible host; the package contains `/usr/bin/kemori`.
+- `makepkg --verifysource` passed for the 3.5.0 source archive, and
   `makepkg --printsrcinfo` matches the checked-in `.SRCINFO` for both packages.
 - `kemori-git` built successfully; its `pkgver()` derives the version from
   `git describe`, and the package provides and conflicts with `kemori`.
@@ -47,7 +47,7 @@ cp ~/Projects/kemori/packaging/aur/kemori/PKGBUILD /tmp/aur-kemori/
 cp ~/Projects/kemori/packaging/aur/kemori/.SRCINFO /tmp/aur-kemori/
 cd /tmp/aur-kemori
 git add PKGBUILD .SRCINFO
-git commit -m "Update kemori to 3.4.1"
+git commit -m "Update kemori to 3.5.0"
 git push
 ```
 
