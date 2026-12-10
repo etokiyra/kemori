@@ -1,6 +1,6 @@
 pkgbase = kemori-git
 	pkgdesc = A modern, lightweight, terminal-native IDE (git checkout)
-	pkgver = 3.5.0.r0.g23a11fd
+	pkgver = 3.5.0.r3.gf5813e3
 	pkgrel = 1
 	url = https://github.com/etokiyra/kemori
 	arch = x86_64
